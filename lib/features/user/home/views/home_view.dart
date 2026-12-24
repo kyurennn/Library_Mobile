@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/dummy/event_dummy.dart';
 import 'package:library_mobile/data/models/event_model.dart';
+import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
+import 'package:library_mobile/features/shared/catalog/widgets/return_book_sheet.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
+import 'package:provider/provider.dart';
 
 class HomeView extends StatelessWidget {
   // Dipanggil saat foto profil ditekan (mis. pindah ke tab Akun)
@@ -89,32 +93,107 @@ class HomeView extends StatelessWidget {
 
   // Header: avatar pengguna, nama, ID kartu, dan notifikasi
   Widget _buildHeader(BuildContext context) {
+    // Ikuti perubahan state agar nama & ID kartu otomatis sinkron setelah sesi API aktif
+    context.watch<CatalogViewModel>();
+    final user = AuthSession.instance.currentUser;
+    final rawName = (user?.name ?? '').trim();
+    final firstName = rawName.isNotEmpty ? rawName.split(' ').first : 'Kane';
+    final cardNumber = (user?.memberCode != null && user!.memberCode!.isNotEmpty)
+        ? user.memberCode!
+        : '#103022400141';
+
     return Row(
       children: [
-                GestureDetector(
-          onTap: () => _handleProfileTap(context),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: _cyan.withValues(alpha: 0.5),
-                  width: 1.8,
-                ),
-              ),
-              child: ClipOval(
-                child: Image.asset(
-                  'assets/images/profile_avatar.jpg',
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) =>
-                      const Icon(Icons.person, color: Colors.white, size: 26),
-                ),
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _handleProfileTap(context),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: _cyan.withValues(alpha: 0.5),
+                        width: 1.8,
+                      ),
+                    ),
+                    child: ClipOval(
+                      child: Image.asset(
+                        'assets/images/profile_avatar.jpg',
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.person,
+                          color: Colors.white,
+                          size: 26,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Hi, $firstName!',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Library Card : $cardNumber',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: _textGrey,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
+        ),
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            IconButton(
+              tooltip: 'Notifikasi',
+              onPressed: () => _notify(context, 'Tidak ada notifikasi baru'),
+              icon: const Icon(
+                Icons.notifications_none_rounded,
+                color: _cyan,
+                size: 26,
+              ),
+              splashRadius: 22,
+            ),
+            Positioned(
+              top: 10,
+              right: 12,
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFFF3B30),
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -150,6 +229,8 @@ class HomeView extends StatelessWidget {
         onTap: () {
           if (item.route != null) {
             Navigator.of(context).pushNamed(item.route!);
+          } else if (item.message == 'Pengembalian') {
+            showReturnBookSheet(context);
           } else if (item.message != null) {
             _notify(context, item.message!);
           }
