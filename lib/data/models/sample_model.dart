@@ -1,4 +1,4 @@
-// Model data koleksi buku perpustakaan
+// Model data koleksi buku perpustakaan (kompatibel lintas halaman & mendukung FR-02/03/04)
 class SampleModel {
   final int id;
   final String title;
@@ -10,6 +10,11 @@ class SampleModel {
   final int publishedYear;
   final bool isAvailable;
   final int borrowCount;
+  final String? isbn;
+  final int totalCopies;
+  final int availableCopies;
+  final String? shelfLocation;
+  final String? publishedAt;
 
   const SampleModel({
     required this.id,
@@ -22,21 +27,62 @@ class SampleModel {
     this.publishedYear = 2024,
     this.isAvailable = true,
     this.borrowCount = 0,
+    this.isbn,
+    this.totalCopies = 1,
+    this.availableCopies = 1,
+    this.shelfLocation,
+    this.publishedAt,
   });
 
-  // Konversi dari data JSON API
+  // Konversi dari data JSON API (mendukung format legacy & toBookView NestJS)
   factory SampleModel.fromJson(Map<String, dynamic> json) {
+    final categoryField = json['category'];
+    final categoryName = categoryField is Map<String, dynamic>
+        ? (categoryField['name'] as String? ?? 'Umum')
+        : (categoryField as String? ?? 'Umum');
+
+    final coverField = json['cover'];
+    final coverUrl = json['cover_url'] as String? ??
+        (coverField is Map<String, dynamic>
+            ? coverField['url'] as String?
+            : null);
+
+    final totalCopies = (json['totalCopies'] as num?)?.toInt() ??
+        (json['total_copies'] as num?)?.toInt() ??
+        1;
+    final availableCopies = (json['availableCopies'] as num?)?.toInt() ??
+        (json['available_copies'] as num?)?.toInt() ??
+        ((json['is_available'] as bool? ?? true) ? totalCopies : 0);
+
+    final shelf = json['shelf'] as String?;
+    final locationDetail = json['locationDetail'] as String?;
+    final combinedLocation = json['shelf_location'] as String? ??
+        (shelf != null && locationDetail != null && locationDetail.isNotEmpty
+            ? '$shelf, $locationDetail'
+            : shelf);
+
     return SampleModel(
-      id: json['id'] as int? ?? 0,
+      id: (json['id'] as num?)?.toInt() ?? 0,
       title: json['title'] as String? ?? '',
       author: json['author'] as String? ?? 'Penulis Tidak Diketahui',
-      category: json['category'] as String? ?? 'Umum',
-      description: json['description'] as String? ?? '',
-      coverUrl: json['cover_url'] as String?,
+      category: categoryName,
+      description:
+          json['description'] as String? ?? json['synopsis'] as String? ?? '',
+      coverUrl: coverUrl,
       rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
-      publishedYear: json['published_year'] as int? ?? 2024,
-      isAvailable: json['is_available'] as bool? ?? true,
-      borrowCount: json['borrow_count'] as int? ?? 0,
+      publishedYear: (json['publishYear'] as num?)?.toInt() ??
+          (json['published_year'] as num?)?.toInt() ??
+          2024,
+      isAvailable: availableCopies > 0 &&
+          (json['status'] as String? ?? 'AVAILABLE') == 'AVAILABLE',
+      borrowCount: (json['activeLoans'] as num?)?.toInt() ??
+          (json['borrow_count'] as num?)?.toInt() ??
+          0,
+      isbn: json['isbn'] as String?,
+      totalCopies: totalCopies,
+      availableCopies: availableCopies,
+      shelfLocation: combinedLocation,
+      publishedAt: json['publishedAt'] as String?,
     );
   }
 
@@ -53,6 +99,11 @@ class SampleModel {
       'published_year': publishedYear,
       'is_available': isAvailable,
       'borrow_count': borrowCount,
+      'isbn': isbn,
+      'total_copies': totalCopies,
+      'available_copies': availableCopies,
+      'shelf_location': shelfLocation,
+      'published_at': publishedAt,
     };
   }
 
@@ -68,6 +119,11 @@ class SampleModel {
     int? publishedYear,
     bool? isAvailable,
     int? borrowCount,
+    String? isbn,
+    int? totalCopies,
+    int? availableCopies,
+    String? shelfLocation,
+    String? publishedAt,
   }) {
     return SampleModel(
       id: id ?? this.id,
@@ -80,75 +136,100 @@ class SampleModel {
       publishedYear: publishedYear ?? this.publishedYear,
       isAvailable: isAvailable ?? this.isAvailable,
       borrowCount: borrowCount ?? this.borrowCount,
+      isbn: isbn ?? this.isbn,
+      totalCopies: totalCopies ?? this.totalCopies,
+      availableCopies: availableCopies ?? this.availableCopies,
+      shelfLocation: shelfLocation ?? this.shelfLocation,
+      publishedAt: publishedAt ?? this.publishedAt,
     );
   }
 
-  // Data tiruan untuk pengujian UI
+  // Data tiruan untuk pengujian UI & fallback lokal
   static List<SampleModel> get sampleList => const [
         SampleModel(
           id: 1,
-          title: 'Clean Code: A Handbook of Agile Software Craftsmanship',
-          author: 'Robert C. Martin',
-          category: 'Teknologi',
-          description:
-              'Panduan legendaris tentang penulisan kode bersih, refactoring, prinsip arsitektur, dan disiplin perangkat lunak profesional.',
-          coverUrl: null,
-          rating: 4.8,
-          publishedYear: 2008,
-          isAvailable: true,
-          borrowCount: 142,
-        ),
-        SampleModel(
-          id: 2,
-          title: 'Design Patterns: Elements of Reusable Object-Oriented Software',
-          author: 'Erich Gamma, Richard Helm, Ralph Johnson, John Vlissides',
-          category: 'Teknologi',
-          description:
-              'Katalog pola desain perangkat lunak klasik (GoF) yang menjadi standar industri rekayasa perangkat lunak modern.',
-          coverUrl: null,
-          rating: 4.7,
-          publishedYear: 1994,
-          isAvailable: true,
-          borrowCount: 98,
-        ),
-        SampleModel(
-          id: 3,
-          title: 'Bumi Manusia',
-          author: 'Pramoedya Ananta Toer',
-          category: 'Sastra & Fiksi',
-          description:
-              'Mahakarya sastra Indonesia yang mengisahkan perjuangan Minke di era kolonial Hindia Belanda dengan latar sosial-politik yang kuat.',
-          coverUrl: null,
-          rating: 4.9,
-          publishedYear: 1980,
-          isAvailable: false,
-          borrowCount: 230,
-        ),
-        SampleModel(
-          id: 4,
-          title: 'Flutter Apprentice',
-          author: 'Raywenderlich Team',
-          category: 'Teknologi',
-          description:
-              'Panduan lengkap membangun aplikasi mobile multiplatform dengan Flutter & Dart dari dasar hingga arsitektur tingkat lanjut.',
-          coverUrl: null,
-          rating: 4.6,
-          publishedYear: 2023,
-          isAvailable: true,
-          borrowCount: 75,
-        ),
-        SampleModel(
-          id: 5,
           title: 'Laskar Pelangi',
           author: 'Andrea Hirata',
-          category: 'Sastra & Fiksi',
+          category: 'Fiksi & Sastra',
+          isbn: '978-979-3062-79-2',
           description:
               'Kisah inspiratif tentang sepuluh anak di Belitung yang berjuang menuntut ilmu di tengah keterbatasan fasilitas sekolah.',
-          coverUrl: null,
-          rating: 4.8,
+          coverUrl: 'assets/images/Books/laskarPelangi.jpg',
+          rating: 4.9,
           publishedYear: 2005,
           isAvailable: true,
           borrowCount: 310,
+          totalCopies: 4,
+          availableCopies: 3,
+          shelfLocation: 'Rak B-12, Lantai 2 (Fiksi Indonesia)',
+        ),
+        SampleModel(
+          id: 2,
+          title: 'Bumi Manusia',
+          author: 'Pramoedya Ananta Toer',
+          category: 'Fiksi & Sastra',
+          isbn: '978-979-9731-23-4',
+          description:
+              'Mahakarya sastra Indonesia yang mengisahkan perjuangan Minke di era kolonial Hindia Belanda dengan latar sosial-politik yang kuat.',
+          coverUrl: 'assets/images/Books/Book cover Bumi Manusia.png',
+          rating: 4.9,
+          publishedYear: 1980,
+          isAvailable: true,
+          borrowCount: 230,
+          totalCopies: 3,
+          availableCopies: 2,
+          shelfLocation: 'Rak B-08, Lantai 2 (Sastra Klasik)',
+        ),
+        SampleModel(
+          id: 11,
+          title: 'Negeri 5 Menara',
+          author: 'A. Fuadi',
+          category: 'Fiksi & Sastra',
+          isbn: '978-979-22-4861-6',
+          description:
+              'Kisah persahabatan enam santri di Pondok Madani dengan kekuatan mantra Man Jadda Wajada.',
+          coverUrl: 'assets/images/Books/Book cover (1).png',
+          rating: 4.8,
+          publishedYear: 2009,
+          isAvailable: true,
+          borrowCount: 285,
+          totalCopies: 3,
+          availableCopies: 2,
+          shelfLocation: 'Rak B-14, Lantai 2 (Fiksi Indonesia)',
+        ),
+        SampleModel(
+          id: 13,
+          title: 'Atomic Habits',
+          author: 'James Clear',
+          category: 'Self Help',
+          isbn: '978-0-7352-1129-2',
+          description:
+              'Perubahan kecil yang memberikan hasil luar biasa dalam membangun kebiasaan baik dan mematahkan kebiasaan buruk.',
+          coverUrl: 'assets/images/Books/Book cover Atomic habtis.png',
+          rating: 4.8,
+          publishedYear: 2018,
+          isAvailable: true,
+          borrowCount: 275,
+          totalCopies: 5,
+          availableCopies: 4,
+          shelfLocation: 'Rak D-02, Lantai 2 (Pengembangan Diri)',
+        ),
+        SampleModel(
+          id: 9,
+          title: 'Art of Wars',
+          author: 'Sun Tzu',
+          category: 'Filosofi & Refleksi',
+          isbn: '978-1-59030-225-5',
+          description:
+              'Risalah klasik tentang strategi, kepemimpinan, dan pengambilan keputusan bijak dalam menghadapi tantangan.',
+          coverUrl: null,
+          rating: 4.7,
+          publishedYear: 2005,
+          isAvailable: false,
+          borrowCount: 195,
+          totalCopies: 2,
+          availableCopies: 0,
+          shelfLocation: 'Rak C-04, Lantai 2 (Filosofi)',
         ),
       ];
 }

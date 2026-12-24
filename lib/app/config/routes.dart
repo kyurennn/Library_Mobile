@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/event_model.dart';
 import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/features/auth/login_view.dart';
@@ -9,7 +10,6 @@ import 'package:library_mobile/features/user/events/views/events_view.dart';
 import 'package:library_mobile/features/user/home/views/home_view.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/map/views/map_view.dart';
-import 'package:library_mobile/features/user/profile/views/profile_view.dart';
 import 'package:library_mobile/features/user/profile/views/library_location_detail_view.dart';
 import 'package:library_mobile/features/user/profile/views/reading_history_view.dart';
 import 'package:library_mobile/features/user/reservation/views/reservation_view.dart';
@@ -68,9 +68,12 @@ class AppRoutes {
         );
 
       case detail:
-        final book = settings.arguments as SampleModel?;
+        final args = settings.arguments;
         return MaterialPageRoute(
-          builder: (_) => DetailView(book: book),
+          builder: (_) => DetailView(
+            bookModel: args is BookModel ? args : null,
+            book: args is SampleModel ? args : null,
+          ),
           settings: settings,
         );
 
