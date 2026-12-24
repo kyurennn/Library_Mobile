@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
@@ -136,7 +137,9 @@ class _MapViewState extends State<MapView> {
           clipBehavior: Clip.none,
           children: [
             IconButton(
-              onPressed: () => _notify('Tidak ada notifikasi baru'),
+              tooltip: 'Notifikasi',
+              onPressed: () =>
+                  Navigator.of(context).pushNamed(AppRoutes.notifications),
               icon: const Icon(
                 Icons.notifications_none_rounded,
                 color: _cyan,

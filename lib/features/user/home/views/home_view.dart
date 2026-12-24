@@ -4,11 +4,13 @@ import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/data/dummy/event_dummy.dart';
+import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
 import 'package:library_mobile/data/models/event_model.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/shared/catalog/widgets/return_book_sheet.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
+import 'package:library_mobile/features/user/notifications/views/notifications_view.dart';
 import 'package:library_mobile/features/user/profile/views/borrowing_list_page.dart';
 import 'package:library_mobile/features/user/profile/widgets/extend_loan_dialog.dart';
 import 'package:provider/provider.dart';
@@ -174,32 +176,43 @@ class HomeView extends StatelessWidget {
             ),
           ),
         ),
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            IconButton(
-              tooltip: 'Notifikasi',
-              onPressed: () => _notify(context, 'Tidak ada notifikasi baru'),
-              icon: const Icon(
-                Icons.notifications_none_rounded,
-                color: _cyan,
-                size: 26,
-              ),
-              splashRadius: 22,
-            ),
-            Positioned(
-              top: 10,
-              right: 12,
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFF3B30),
-                  shape: BoxShape.circle,
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            FriendDummy.changes,
+            NotificationsView.readIds,
+          ]),
+          builder: (context, _) {
+            final hasUnread = NotificationsView.unreadCount(vm) > 0;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                IconButton(
+                  tooltip: 'Notifikasi',
+                  onPressed: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.notifications),
+                  icon: const Icon(
+                    Icons.notifications_none_rounded,
+                    color: _cyan,
+                    size: 26,
+                  ),
+                  splashRadius: 22,
                 ),
-              ),
-            ),
-          ],
+                if (hasUnread)
+                  Positioned(
+                    top: 10,
+                    right: 12,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFF3B30),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ],
     );

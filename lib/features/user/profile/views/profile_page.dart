@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
+import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
+import 'package:library_mobile/features/user/notifications/views/notifications_view.dart';
 import 'package:provider/provider.dart';
 import 'package:library_mobile/features/user/profile/views/borrowing_list_page.dart';
 import 'package:library_mobile/features/user/profile/views/fine_page.dart';
@@ -69,12 +71,43 @@ class _ProfilePageState extends State<ProfilePage> {
                       ],
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.notifications_outlined,
-                      color: Colors.blueAccent,
-                    ),
-                    onPressed: () {},
+                  ListenableBuilder(
+                    listenable: Listenable.merge([
+                      FriendDummy.changes,
+                      NotificationsView.readIds,
+                    ]),
+                    builder: (context, _) {
+                      final hasUnread = NotificationsView.unreadCount(vm) > 0;
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          IconButton(
+                            tooltip: 'Notifikasi',
+                            icon: const Icon(
+                              Icons.notifications_outlined,
+                              color: Colors.blueAccent,
+                            ),
+                            onPressed: () => Navigator.pushNamed(
+                              context,
+                              AppRoutes.notifications,
+                            ),
+                          ),
+                          if (hasUnread)
+                            Positioned(
+                              top: 10,
+                              right: 12,
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFFF3B30),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),
@@ -157,6 +190,24 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              ValueListenableBuilder<int>(
+                valueListenable: FriendDummy.changes,
+                builder: (context, _, _) {
+                  final friendCount = FriendDummy.friends.length;
+                  final requestCount = FriendDummy.requests.length;
+                  return _buildMenuCard(
+                    icon: Icons.people_outline,
+                    title: 'Teman',
+                    subtitle: requestCount > 0
+                        ? '$requestCount permintaan pertemanan menunggu'
+                        : 'Daftar teman, permintaan, dan tambah teman',
+                    trailingInfo: '$friendCount Teman',
+                    trailingColor: Colors.blue,
+                    onTap: () => Navigator.pushNamed(context, AppRoutes.friends),
+                  );
+                },
               ),
               const SizedBox(height: 24),
 

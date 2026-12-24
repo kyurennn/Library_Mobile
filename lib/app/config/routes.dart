@@ -8,9 +8,11 @@ import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
 import 'package:library_mobile/features/user/book_reservation/views/book_reservations_view.dart';
 import 'package:library_mobile/features/user/events/views/event_detail_view.dart';
 import 'package:library_mobile/features/user/events/views/events_view.dart';
+import 'package:library_mobile/features/user/friends/views/friends_view.dart';
 import 'package:library_mobile/features/user/home/views/home_view.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/map/views/map_view.dart';
+import 'package:library_mobile/features/user/notifications/views/notifications_view.dart';
 import 'package:library_mobile/features/user/profile/views/library_location_detail_view.dart';
 import 'package:library_mobile/features/user/profile/views/reading_history_view.dart';
 import 'package:library_mobile/features/user/reservation/views/reservation_view.dart';
@@ -33,6 +35,8 @@ class AppRoutes {
   static const String events = '/events';
   static const String eventDetail = '/event-detail';
   static const String map = '/map';
+  static const String friends = '/friends';
+  static const String notifications = '/notifications';
   static const String readingHistory = '/reading-history';
   static const String locationDetail = '/location-detail';
 
@@ -119,6 +123,21 @@ class AppRoutes {
         case map:
         return MaterialPageRoute(
           builder: (_) => const MapView(),
+          settings: settings,
+        );
+
+      case friends:
+        final initialTab = settings.arguments is int
+            ? settings.arguments as int
+            : 0;
+        return MaterialPageRoute(
+          builder: (_) => FriendsView(initialTab: initialTab),
+          settings: settings,
+        );
+
+      case notifications:
+        return MaterialPageRoute(
+          builder: (_) => const NotificationsView(),
           settings: settings,
         );
         case readingHistory:
