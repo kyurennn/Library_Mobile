@@ -1,4 +1,6 @@
 // Model data peminjaman buku & denda keterlambatan
+import 'package:library_mobile/data/models/book_model.dart';
+import 'package:library_mobile/data/models/loan_model.dart';
 import 'package:library_mobile/data/models/sample_model.dart';
 
 // Status peminjaman buku
@@ -14,15 +16,20 @@ enum FineStatus {
 
 class BorrowingItem {
   final int id;
+  // ID transaksi berbeda dari ID buku yang dikirim katalog.
+  final int? bookId;
+  final bool hasOtherReservation;
   final String title;
   final String author;
   final String category;
   final String? coverAsset;
   final String location;
   final DateTime borrowDate;
-  DateTime dueDate;
+  final DateTime dueDate;
   final DateTime? returnDate;
-  int extendCount;
+  final int extendCount;
+  final int? serverFine;
+  final int? serverLateDays;
 
   // Data pembayaran denda
   DateTime? finePaidDate;
@@ -35,6 +42,8 @@ class BorrowingItem {
 
   BorrowingItem({
     required this.id,
+    this.bookId,
+    this.hasOtherReservation = false,
     required this.title,
     required this.author,
     required this.category,
@@ -44,9 +53,33 @@ class BorrowingItem {
     required this.dueDate,
     this.returnDate,
     this.extendCount = 0,
+    this.serverFine,
+    this.serverLateDays,
     this.finePaidDate,
     this.finePaymentMethod,
   });
+
+  factory BorrowingItem.fromLoan(LoanModel loan, BookModel? book) {
+    final summary = loan.book;
+    return BorrowingItem(
+      id: loan.id,
+      bookId: loan.bookId,
+      extendCount: loan.renewalCount,
+      hasOtherReservation: loan.hasOtherReservation,
+      title: summary?.title ?? book?.title ?? 'Buku #${loan.bookId}',
+      author: summary?.author ?? book?.author ?? '-',
+      category: book?.categoryName ?? '-',
+      coverAsset: book?.resolvedCover ?? summary?.resolvedCover,
+      location: book?.fullLocation ?? summary?.shelf ?? '-',
+      borrowDate: DateTime.parse(loan.borrowedAt),
+      dueDate: DateTime.parse(loan.dueAt),
+      returnDate: loan.returnedAt == null
+          ? null
+          : DateTime.parse(loan.returnedAt!),
+      serverFine: loan.isActive ? loan.fineEstimate : loan.fineAmount,
+      serverLateDays: loan.lateDays,
+    );
+  }
 
   // Tanggal hari ini tanpa jam, agar hitungan hari akurat
   static DateTime get today {
@@ -58,7 +91,7 @@ class BorrowingItem {
 
   BorrowStatus get status {
     if (returnDate != null) return BorrowStatus.returned;
-    if (today.isAfter(dueDate)) return BorrowStatus.overdue;
+    if (lateDays > 0) return BorrowStatus.overdue;
     return BorrowStatus.active;
   }
 
@@ -75,19 +108,24 @@ class BorrowingItem {
   }
 
   bool get canExtend =>
-      status == BorrowStatus.active && extendCount < maxExtend;
+      status == BorrowStatus.active &&
+      extendCount < maxExtend &&
+      !hasOtherReservation;
+
+  DateTime get extendedDueDate => dueDate.add(const Duration(days: extendDays));
 
   // ---------- Denda ----------
 
   // Jumlah hari terlambat: dihitung sampai tanggal kembali,
   // atau sampai hari ini jika buku belum dikembalikan
   int get lateDays {
+    if (serverLateDays != null) return serverLateDays!;
     final end = returnDate ?? today;
     final diff = end.difference(dueDate).inDays;
     return diff > 0 ? diff : 0;
   }
 
-  int get fine => lateDays * finePerDay;
+  int get fine => serverFine ?? lateDays * finePerDay;
 
   FineStatus get fineStatus {
     if (fine == 0) return FineStatus.none;
@@ -99,13 +137,13 @@ class BorrowingItem {
   // Denda yang masih harus dibayar (berjalan + belum dibayar)
   int get outstandingFine =>
       fineStatus == FineStatus.running || fineStatus == FineStatus.unpaid
-          ? fine
-          : 0;
+      ? fine
+      : 0;
 
   // Konversi ke SampleModel untuk diteruskan ke halaman Detail
   SampleModel toSampleModel() {
     return SampleModel(
-      id: id,
+      id: bookId ?? id,
       title: title,
       author: author,
       category: category,

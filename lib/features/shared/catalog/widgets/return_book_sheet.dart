@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/core/utils/string_extensions.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
@@ -150,6 +151,8 @@ class _ReturnBookSheetContent extends StatelessWidget {
                 padding: EdgeInsets.symmetric(vertical: 32),
                 child: Center(child: CircularProgressIndicator(color: _cyan)),
               )
+            else if (vm.errorMessage != null && activeLoans.isEmpty)
+              Text(vm.errorMessage!, style: const TextStyle(color: Colors.white70))
             else if (activeLoans.isEmpty)
               Container(
                 width: double.infinity,
@@ -192,6 +195,8 @@ class _ReturnBookSheetContent extends StatelessWidget {
                             .orPlaceholder('Buku #${loan.bookId}') ??
                         'Buku #${loan.bookId}';
                     final author = loan.book?.author.orPlaceholder() ?? '-';
+                    final cover = vm.findBookById(loan.bookId)?.resolvedCover ??
+                        loan.book?.resolvedCover;
 
                     return Container(
                       padding: const EdgeInsets.all(12),
@@ -206,6 +211,17 @@ class _ReturnBookSheetContent extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
+                          if (cover != null) ...[
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(5),
+                              child: SizedBox(
+                                width: 42,
+                                height: 62,
+                                child: BookCover(cover),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                          ],
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,7 +250,7 @@ class _ReturnBookSheetContent extends StatelessWidget {
                                 Text(
                                   loan.isOverdue
                                       ? 'Terlambat ${loan.lateDays} hari · Denda ${AppFormatters.formatCurrency(loan.fineEstimate)}'
-                                      : 'Jatuh tempo: ${loan.dueAt}',
+                                        : 'Jatuh tempo: ${loan.dueAt}',
                                   style: TextStyle(
                                     color: loan.isOverdue ? _red : _amber,
                                     fontSize: 11.5,

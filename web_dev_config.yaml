@@ -1,0 +1,4 @@
+# Origin pengembangan Flutter Web yang diizinkan oleh API Athenaeum.
+server:
+  host: localhost
+  port: 5173

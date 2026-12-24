@@ -17,7 +17,7 @@ class ApiClient {
   static final ApiClient instance = ApiClient();
 
   // Timeout cukup longgar karena server Render free tier butuh cold start ~30 detik
-  static const Duration _timeout = Duration(seconds: 45);
+  static const Duration _timeout = Duration(seconds: 90);
 
   final http.Client _client;
   final AuthSession _session;

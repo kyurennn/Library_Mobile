@@ -1,5 +1,6 @@
 import 'package:library_mobile/core/constants/api_endpoints.dart';
 import 'package:library_mobile/core/network/api_client.dart';
+import 'package:library_mobile/data/models/book_reservation.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
 
 // Layanan peminjaman & pengembalian buku ke backend NestJS (Neon Lib-web)
@@ -44,9 +45,34 @@ class LoanService {
     return LoanModel.fromJson(data);
   }
 
+  Future<LoanModel> extendLoan(int loanId) async {
+    final data = await _client.patch(ApiEndpoints.extendLoan(loanId));
+    return LoanModel.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<List<BookReservation>> getMyBookReservations() async {
+    final data = await _client.get(ApiEndpoints.myBookReservations) as List;
+    return data
+        .map((row) => BookReservation.fromJson(row as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<BookReservation> reserveBook(int bookId) async {
+    final data = await _client.post(
+      ApiEndpoints.bookReservations,
+      body: {'bookId': bookId},
+    );
+    return BookReservation.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<void> cancelBookReservation(int id) async {
+    await _client.delete(ApiEndpoints.cancelBookReservation(id));
+  }
+
   Future<LoanModel> returnLoan(int loanId) async {
-    final data = await _client.patch(ApiEndpoints.returnLoan(loanId))
-        as Map<String, dynamic>;
+    final data = await _client.patch(
+      ApiEndpoints.returnLoan(loanId),
+    ) as Map<String, dynamic>;
     return LoanModel.fromJson(data);
   }
 }

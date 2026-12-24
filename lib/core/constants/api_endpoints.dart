@@ -31,6 +31,12 @@ class ApiEndpoints {
   static const String myLoans = '$baseUrl/loans/mine';
   static String returnLoan(int id) => '$baseUrl/loans/$id/return';
 
+  static String extendLoan(int id) => '$baseUrl/loans/$id/extend';
+
+  static const String bookReservations = '$baseUrl/book-reservations';
+  static const String myBookReservations = '$bookReservations/mine';
+  static String cancelBookReservation(int id) => '$bookReservations/$id';
+
   // Reservasi ruangan & anggota
   static const String reservations = '$baseUrl/reservations';
   static const String members = '$baseUrl/members';

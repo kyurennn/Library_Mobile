@@ -5,6 +5,7 @@ import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/features/auth/login_view.dart';
 import 'package:library_mobile/features/shared/catalog/views/catalog_view.dart';
 import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
+import 'package:library_mobile/features/user/book_reservation/views/book_reservations_view.dart';
 import 'package:library_mobile/features/user/events/views/event_detail_view.dart';
 import 'package:library_mobile/features/user/events/views/events_view.dart';
 import 'package:library_mobile/features/user/home/views/home_view.dart';
@@ -28,6 +29,7 @@ class AppRoutes {
   static const String profile = '/profile';
   static const String rooms = '/rooms';
   static const String reservation = '/reservation';
+  static const String bookReservations = '/book-reservations';
   static const String events = '/events';
   static const String eventDetail = '/event-detail';
   static const String map = '/map';
@@ -86,6 +88,12 @@ class AppRoutes {
       case rooms:
         return MaterialPageRoute(
           builder: (_) => const RoomsView(),
+          settings: settings,
+        );
+
+      case bookReservations:
+        return MaterialPageRoute(
+          builder: (_) => const BookReservationsView(),
           settings: settings,
         );
 
