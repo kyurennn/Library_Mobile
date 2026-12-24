@@ -31,9 +31,12 @@ class _FakeBookRepository extends BookRepository {
         CategoryModel(id: 2, name: 'Self Help'),
       ],
       myLoans: List<LoanModel>.from(_loans),
-      isFallback: false,
     );
   }
+
+  @override
+  Future<List<LoanModel>> fetchMyLoans({String? status}) async =>
+      List<LoanModel>.from(_loans);
 
   @override
   Future<BookModel> fetchBookDetail(int bookId) async {

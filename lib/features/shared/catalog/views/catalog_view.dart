@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/utils/string_extensions.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
@@ -310,7 +311,7 @@ class _CatalogViewState extends State<CatalogView> {
                         ),
                         const SizedBox(height: 16),
                         _buildSearchBar(vm),
-                        if (vm.isUsingFallback) ...[
+                        if (vm.errorMessage != null) ...[
                           const SizedBox(height: 12),
                           _buildOfflineBanner(vm),
                         ],
@@ -391,8 +392,7 @@ class _CatalogViewState extends State<CatalogView> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              vm.errorMessage ??
-                  'Menampilkan koleksi cadangan (server sedang offline).',
+              vm.errorMessage!,
               style: const TextStyle(color: Colors.white, fontSize: 12),
             ),
           ),
@@ -436,6 +436,7 @@ class _CatalogViewState extends State<CatalogView> {
         onChanged: vm.setSearchQuery,
         onSubmitted: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         decoration: InputDecoration(
+          filled: false,
           hintText: 'Cari judul, penulis, atau ISBN',
           hintStyle: const TextStyle(color: _subGrey, fontSize: 13.5),
           prefixIcon: const Icon(Icons.search, color: _subGrey, size: 22),
@@ -641,9 +642,10 @@ class _CatalogViewState extends State<CatalogView> {
   }
 
   Widget _buildCollectionHeader(CatalogViewModel vm, int totalCount) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.end,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.end,
+      spacing: 8,
       children: [
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -803,22 +805,7 @@ class _CatalogViewState extends State<CatalogView> {
   }
 
   Widget _buildCover(BookModel book) {
-    final cover = book.resolvedCover;
-    if (cover.isUsable) {
-      if (cover!.startsWith('http')) {
-        return Image.network(
-          cover,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => _buildPlaceholder(book),
-        );
-      }
-      return Image.asset(
-        cover,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _buildPlaceholder(book),
-      );
-    }
-    return _buildPlaceholder(book);
+    return BookCover(book.resolvedCover, placeholder: _buildPlaceholder(book));
   }
 
   Widget _buildPlaceholder(BookModel book) {

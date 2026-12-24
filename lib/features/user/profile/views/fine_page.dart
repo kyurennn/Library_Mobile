@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
-import 'package:library_mobile/data/dummy/borrowing_dummy.dart';
+import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
+import 'package:provider/provider.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
 import 'package:library_mobile/features/user/profile/views/borrowing_list_page.dart';
 
@@ -24,16 +26,10 @@ class _FinePageState extends State<FinePage> {
   static const Color _textGrey = Color(0xFF94A3B8);
 
   static const List<String> _tabs = ['Belum Lunas', 'Riwayat'];
-  static const List<_PaymentMethod> _methods = [
-    _PaymentMethod('QRIS', 'Scan dengan e-wallet / m-banking', Icons.qr_code_2),
-    _PaymentMethod('Virtual Account', 'Transfer via bank', Icons.account_balance),
-    _PaymentMethod('Bayar di Loket', 'Tunai di meja sirkulasi', Icons.storefront_outlined),
-  ];
-
   int _selectedTab = 0;
 
   // Data bersama dengan ProfilePage & BorrowingListPage
-  List<BorrowingItem> get _items => BorrowingDummy.items;
+  List<BorrowingItem> get _items => context.read<CatalogViewModel>().borrowings;
 
   List<BorrowingItem> get _running =>
       _items.where((e) => e.fineStatus == FineStatus.running).toList();
@@ -50,6 +46,22 @@ class _FinePageState extends State<FinePage> {
 
   @override
   Widget build(BuildContext context) {
+    final vm = context.watch<CatalogViewModel>();
+    if (!vm.hasLoaded) {
+      return Scaffold(
+        backgroundColor: _bg,
+        appBar: AppBar(
+          title: const Text('Denda', style: TextStyle(color: Colors.white)),
+          foregroundColor: Colors.white,
+          backgroundColor: _cardBg,
+        ),
+        body: Center(
+          child: vm.isLoading
+              ? const CircularProgressIndicator()
+              : FilledButton(onPressed: vm.refresh, child: const Text('Muat ulang denda')),
+        ),
+      );
+    }
     final running = _running;
     final unpaid = _unpaid;
     final paid = _paid;
@@ -384,24 +396,12 @@ class _FinePageState extends State<FinePage> {
   }
 
   Widget _buildCover(BorrowingItem item) {
-    final placeholder = Container(
-      width: 44,
-      height: 62,
-      color: _border,
-      child: const Icon(Icons.menu_book_rounded, color: _textGrey, size: 20),
-    );
-
     return ClipRRect(
       borderRadius: BorderRadius.circular(6),
-      child: item.coverAsset == null
-          ? placeholder
-          : Image.asset(
-              item.coverAsset!,
-              width: 44,
-              height: 62,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => placeholder,
-            ),
+      child: SizedBox(
+        width: 44, height: 62,
+        child: BookCover(item.coverAsset),
+      ),
     );
   }
 
@@ -460,7 +460,7 @@ class _FinePageState extends State<FinePage> {
               'Denda keterlambatan '
               '${AppFormatters.formatCurrency(BorrowingItem.finePerDay)}/hari per buku. '
               'Denda berjalan terus bertambah sampai buku dikembalikan, '
-              'lalu bisa dibayar lewat QRIS, Virtual Account, atau di loket.',
+              'lalu bisa dikonfirmasi dengan petugas di loket.',
               style: const TextStyle(color: _textGrey, fontSize: 12, height: 1.4),
             ),
           ),
@@ -518,7 +518,7 @@ class _FinePageState extends State<FinePage> {
                 ),
               ),
               child: const Text(
-                'Bayar Sekarang',
+                'Info Pembayaran',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
@@ -588,7 +588,7 @@ class _FinePageState extends State<FinePage> {
               ),
               const SizedBox(height: 16),
               if (status == FineStatus.unpaid)
-                _fullButton('Bayar Denda Ini', _blue, () {
+                _fullButton('Info Pembayaran', _blue, () {
                   Navigator.pop(sheetContext);
                   _showPaymentSheet([item]);
                 })
@@ -610,133 +610,22 @@ class _FinePageState extends State<FinePage> {
   // ---------- Pembayaran ----------
 
   void _showPaymentSheet(List<BorrowingItem> toPay) {
-    final total = _sum(toPay);
-    String selected = _methods.first.name;
-
-    showModalBottomSheet(
+    showDialog<void>(
       context: context,
-      backgroundColor: _cardBg,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheetState) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildHandle(),
-                const SizedBox(height: 16),
-                const Text(
-                  'Pilih Metode Pembayaran',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${toPay.length} denda · ${AppFormatters.formatCurrency(total)}',
-                  style: const TextStyle(color: _textGrey, fontSize: 12.5),
-                ),
-                const SizedBox(height: 16),
-                for (final m in _methods)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () => setSheetState(() => selected = m.name),
-                      child: Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: _bg,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: selected == m.name ? _blue : _border,
-                            width: selected == m.name ? 1.5 : 1,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(m.icon, color: Colors.white70, size: 22),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    m.name,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13.5,
-                                    ),
-                                  ),
-                                  Text(
-                                    m.description,
-                                    style: const TextStyle(
-                                        color: _textGrey, fontSize: 11.5),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Icon(
-                              selected == m.name
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_off,
-                              color: selected == m.name ? _blue : _textGrey,
-                              size: 20,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 8),
-                _fullButton(
-                  'Bayar ${AppFormatters.formatCurrency(total)}',
-                  _blue,
-                  () {
-                    Navigator.pop(sheetContext);
-                    _pay(toPay, selected);
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // Simulasi pembayaran (nanti diganti panggilan API)
-  Future<void> _pay(List<BorrowingItem> toPay, String method) async {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
-    );
-    await Future.delayed(const Duration(milliseconds: 1200));
-    if (!mounted) return;
-    Navigator.pop(context); // tutup loading
-
-    final total = _sum(toPay);
-    setState(() {
-      for (final item in toPay) {
-        item.finePaidDate = BorrowingItem.today;
-        item.finePaymentMethod = method;
-      }
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: _cardBg,
+        title: const Text('Pembayaran di loket', style: TextStyle(color: Colors.white)),
         content: Text(
-          'Pembayaran ${AppFormatters.formatCurrency(total)} via $method berhasil',
+          'Tunjukkan kartu anggota kepada petugas untuk memeriksa dan membayar '
+          'denda ${AppFormatters.formatCurrency(_sum(toPay))}.',
+          style: const TextStyle(color: Colors.white70),
         ),
-        backgroundColor: _green,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Mengerti', style: TextStyle(color: Colors.white)),
+          ),
+        ],
       ),
     );
   }
@@ -824,12 +713,4 @@ class _FinePageState extends State<FinePage> {
           'Dibayar ${AppFormatters.formatDate(item.finePaidDate!)} via ${item.finePaymentMethod ?? '-'}',
         FineStatus.none => '-',
       };
-}
-
-class _PaymentMethod {
-  final String name;
-  final String description;
-  final IconData icon;
-
-  const _PaymentMethod(this.name, this.description, this.icon);
 }

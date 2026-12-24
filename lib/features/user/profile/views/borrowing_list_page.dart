@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
-import 'package:library_mobile/data/dummy/borrowing_dummy.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
+import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
+import 'package:library_mobile/features/user/profile/widgets/extend_loan_dialog.dart';
+import 'package:provider/provider.dart';
 
 // Halaman Daftar Peminjaman
 class BorrowingListPage extends StatefulWidget {
@@ -27,7 +30,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
   int _selectedTab = 0;
 
   // Data bersama dengan ProfilePage & FinePage
-  final List<BorrowingItem> _items = BorrowingDummy.items;
+  List<BorrowingItem> get _items => context.read<CatalogViewModel>().borrowings;
 
   List<BorrowingItem> get _filtered {
     switch (_selectedTab) {
@@ -62,6 +65,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
 
   @override
   Widget build(BuildContext context) {
+    final vm = context.watch<CatalogViewModel>();
     final items = _filtered;
 
     return Scaffold(
@@ -71,6 +75,13 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
           'Daftar Peminjaman',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Segarkan peminjaman',
+            onPressed: vm.isLoading || vm.isSubmitting ? null : vm.refresh,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
         centerTitle: true,
         backgroundColor: _cardBg,
         iconTheme: const IconThemeData(color: Colors.white),
@@ -79,6 +90,9 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (vm.isLoading) const LinearProgressIndicator(),
+          if (vm.errorMessage != null)
+            Text(vm.errorMessage!, style: const TextStyle(color: _amber)),
           _buildSummary(),
           if (_totalFine > 0) ...[
             const SizedBox(height: 12),
@@ -87,13 +101,13 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
           const SizedBox(height: 20),
           _buildTabs(),
           const SizedBox(height: 16),
-          if (items.isEmpty)
+          if (vm.hasLoaded && items.isEmpty)
             _buildEmpty()
           else
             ...items.map(
               (item) => Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: _buildBorrowCard(item),
+                child: _buildBorrowCard(item, vm),
               ),
             ),
           const SizedBox(height: 8),
@@ -246,7 +260,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
   }
 
   // Kartu satu peminjaman
-  Widget _buildBorrowCard(BorrowingItem item) {
+  Widget _buildBorrowCard(BorrowingItem item, CatalogViewModel vm) {
     final statusColor = _statusColor(item.status);
 
     return Material(
@@ -358,11 +372,11 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
                         ),
                       ),
                     ),
-                    if (item.canExtend)
+                    if (vm.canExtend(item))
                       SizedBox(
                         height: 30,
                         child: TextButton.icon(
-                          onPressed: () => _confirmExtend(item),
+                          onPressed: vm.isSubmitting || vm.isLoading ? null : () => confirmExtendLoan(context, item),
                           style: TextButton.styleFrom(
                             foregroundColor: _blue,
                             padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -381,6 +395,8 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
                       ),
                   ],
                 ),
+                if (item.status == BorrowStatus.active && !vm.canExtend(item))
+                  _extensionNote(item, vm),
               ] else
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -396,6 +412,18 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _extensionNote(BorrowingItem item, CatalogViewModel vm) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+        item.hasOtherReservation
+            ? 'Tidak bisa diperpanjang karena ada reservasi anggota lain.'
+            : 'Batas perpanjangan sudah tercapai.',
+        style: const TextStyle(color: _amber, fontSize: 12),
       ),
     );
   }
@@ -448,24 +476,12 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
 
   Widget _buildCover(BorrowingItem item,
       {required double width, required double height}) {
-    final placeholder = Container(
-      width: width,
-      height: height,
-      color: _border,
-      child: const Icon(Icons.menu_book_rounded, color: _textGrey, size: 24),
-    );
-
     return ClipRRect(
       borderRadius: BorderRadius.circular(6),
-      child: item.coverAsset == null
-          ? placeholder
-          : Image.asset(
-              item.coverAsset!,
-              width: width,
-              height: height,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => placeholder,
-            ),
+      child: SizedBox(
+        width: width, height: height,
+        child: BookCover(item.coverAsset),
+      ),
     );
   }
 
@@ -529,9 +545,10 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Masa pinjam 14 hari dan dapat diperpanjang '
+              'Masa pinjam 7, 14, atau 21 hari dan dapat diperpanjang '
               '${BorrowingItem.maxExtend}x selama ${BorrowingItem.extendDays} hari. '
-              'Keterlambatan dikenakan denda '
+              'Perpanjangan hanya berlaku sebelum terlambat dan jika tidak ada '
+              'reservasi anggota lain. Keterlambatan dikenakan denda '
               '${AppFormatters.formatCurrency(BorrowingItem.finePerDay)}/hari per buku.',
               style: const TextStyle(color: _textGrey, fontSize: 12, height: 1.4),
             ),
@@ -551,8 +568,9 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetContext) {
+        final vm = sheetContext.watch<CatalogViewModel>();
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -617,6 +635,8 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
                     valueColor:
                         item.fineStatus == FineStatus.paid ? _green : _red,
                   ),
+                if (item.status == BorrowStatus.active && !vm.canExtend(item))
+                  _extensionNote(item, vm),
                 const SizedBox(height: 16),
                 Row(
                   children: [
@@ -643,13 +663,13 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
                         child: const Text('Lihat Buku'),
                       ),
                     ),
-                    if (item.canExtend) ...[
+                    if (vm.canExtend(item)) ...[
                       const SizedBox(width: 10),
                       Expanded(
                         child: ElevatedButton(
                           onPressed: () {
                             Navigator.pop(sheetContext);
-                            _confirmExtend(item);
+                            confirmExtendLoan(context, item);
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: _blue,
@@ -695,52 +715,9 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
     );
   }
 
-  // Dialog konfirmasi perpanjangan
-  void _confirmExtend(BorrowingItem item) {
-    final newDue = item.dueDate.add(const Duration(days: BorrowingItem.extendDays));
-
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: _cardBg,
-        title: const Text('Perpanjang Peminjaman',
-            style: TextStyle(color: Colors.white, fontSize: 18)),
-        content: Text(
-          'Perpanjang "${item.title}" selama ${BorrowingItem.extendDays} hari?\n\n'
-          'Batas kembali baru: ${AppFormatters.formatDate(newDue)}',
-          style: const TextStyle(color: _textGrey, height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal', style: TextStyle(color: _textGrey)),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              setState(() {
-                item.dueDate = newDue;
-                item.extendCount++;
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                      'Berhasil diperpanjang hingga ${AppFormatters.formatDate(newDue)}'),
-                  backgroundColor: _green,
-                ),
-              );
-            },
-            child: const Text('Perpanjang',
-                style: TextStyle(color: _blue, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
-  }
-
   String _remainingText(BorrowingItem item) {
     if (item.status == BorrowStatus.overdue) {
-      return 'Terlambat ${-item.daysLeft} hari · Denda ${AppFormatters.formatCurrency(item.fine)}';
+      return 'Terlambat ${item.lateDays} hari · Denda ${AppFormatters.formatCurrency(item.fine)}';
     }
     if (item.daysLeft == 0) return 'Jatuh tempo hari ini';
     return 'Sisa ${item.daysLeft} hari';
