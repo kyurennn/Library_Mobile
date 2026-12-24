@@ -1,8 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/app/config/routes.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
+import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/data/dummy/event_dummy.dart';
+import 'package:library_mobile/data/models/borrowing_model.dart';
 import 'package:library_mobile/data/models/event_model.dart';
+import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
+import 'package:library_mobile/features/shared/catalog/widgets/return_book_sheet.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
+import 'package:library_mobile/features/user/profile/views/borrowing_list_page.dart';
+import 'package:library_mobile/features/user/profile/widgets/extend_loan_dialog.dart';
+import 'package:provider/provider.dart';
 
 class HomeView extends StatelessWidget {
   // Dipanggil saat foto profil ditekan (mis. pindah ke tab Akun)
@@ -30,7 +39,7 @@ class HomeView extends StatelessWidget {
       route: AppRoutes.rooms,
     ),
     _ServiceItem(
-      label: 'Reservasi',
+      label: 'Pesan Ruang',
       icon: Icons.calendar_month_outlined,
       route: AppRoutes.reservation,
     ),
@@ -89,32 +98,107 @@ class HomeView extends StatelessWidget {
 
   // Header: avatar pengguna, nama, ID kartu, dan notifikasi
   Widget _buildHeader(BuildContext context) {
+    // Ikuti perubahan state agar nama & ID kartu otomatis sinkron setelah sesi API aktif
+    context.watch<CatalogViewModel>();
+    final user = AuthSession.instance.currentUser;
+    final rawName = (user?.name ?? '').trim();
+    final firstName = rawName.isNotEmpty ? rawName.split(' ').first : 'Anggota';
+    final cardNumber = (user?.memberCode != null && user!.memberCode!.isNotEmpty)
+        ? user.memberCode!
+        : '-';
+
     return Row(
       children: [
-                GestureDetector(
-          onTap: () => _handleProfileTap(context),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: _cyan.withValues(alpha: 0.5),
-                  width: 1.8,
-                ),
-              ),
-              child: ClipOval(
-                child: Image.asset(
-                  'assets/images/profile_avatar.jpg',
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) =>
-                      const Icon(Icons.person, color: Colors.white, size: 26),
-                ),
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _handleProfileTap(context),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: _cyan.withValues(alpha: 0.5),
+                        width: 1.8,
+                      ),
+                    ),
+                    child: ClipOval(
+                      child: Image.asset(
+                        'assets/images/profile_avatar.jpg',
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.person,
+                          color: Colors.white,
+                          size: 26,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Hi, $firstName!',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Library Card : $cardNumber',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: _textGrey,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
+        ),
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            IconButton(
+              tooltip: 'Notifikasi',
+              onPressed: () => _notify(context, 'Tidak ada notifikasi baru'),
+              icon: const Icon(
+                Icons.notifications_none_rounded,
+                color: _cyan,
+                size: 26,
+              ),
+              splashRadius: 22,
+            ),
+            Positioned(
+              top: 10,
+              right: 12,
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFFF3B30),
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -150,6 +234,8 @@ class HomeView extends StatelessWidget {
         onTap: () {
           if (item.route != null) {
             Navigator.of(context).pushNamed(item.route!);
+          } else if (item.message == 'Pengembalian') {
+            showReturnBookSheet(context);
           } else if (item.message != null) {
             _notify(context, item.message!);
           }
@@ -189,123 +275,156 @@ class HomeView extends StatelessWidget {
     );
   }
 
-  // Kartu buku yang sedang dipinjam
   Widget _buildActiveLoanCard(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: _cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _cardBorder),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: SizedBox(
-              width: 48,
-              height: 66,
-              child: Image.asset(
-                'assets/images/Books/laskarPelangi.jpg',
-                width: 48,
-                height: 66,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => Container(
-                  width: 48,
-                  height: 66,
-                  color: const Color(0xFF1E2D4A),
-                  child: const Icon(
-                    Icons.menu_book_rounded,
-                    color: Colors.white70,
-                    size: 22,
-                  ),
+    final vm = context.watch<CatalogViewModel>();
+    final item = vm.nextDue;
+    void openLoans() {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const BorrowingListPage()),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Pinjaman Aktif (${vm.activeLoanCount})',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
             ),
+            TextButton(
+              onPressed: openLoans,
+              style: TextButton.styleFrom(foregroundColor: _cyan),
+              child: const Text('Lihat Semua'),
+            ),
+          ],
+        ),
+        Material(
+          color: _cardBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: _cardBorder),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              InkWell(
+                onTap: openLoans,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: item != null
+                      ? _buildLoanSummary(context, item, vm)
+                      : vm.isLoading
+                          ? const LinearProgressIndicator(color: _cyan)
+                          : vm.errorMessage != null
+                              ? TextButton.icon(
+                                  onPressed: vm.refresh,
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Gagal memuat pinjaman. Coba lagi'),
+                                  style: TextButton.styleFrom(foregroundColor: _gold),
+                                )
+                              : const Text('Belum ada pinjaman aktif.',
+                                  style: TextStyle(color: _textGrey)),
+                ),
+              ),
+              const Divider(height: 1, color: _cardBorder),
+              ListTile(
+                onTap: () =>
+                    Navigator.pushNamed(context, AppRoutes.bookReservations),
+                leading: const Icon(
+                  Icons.bookmark_border_rounded,
+                  color: _cyan,
+                ),
+                title: const Text(
+                  'Reservasi Buku',
+                  style: TextStyle(color: Colors.white, fontSize: 14),
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: _green,
-                        shape: BoxShape.circle,
-                      ),
+                    Text(
+                      vm.reservationError == null ? '${vm.myReservations.length}' : '–',
+                      style: const TextStyle(color: _textGrey),
                     ),
-                    const SizedBox(width: 6),
-                    const Text(
-                      'SEDANG DIPINJAM',
-                      style: TextStyle(
-                        color: _green,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
+                    const Icon(Icons.chevron_right, color: _textGrey),
                   ],
                 ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Laskar Pelangi',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                RichText(
-                  text: const TextSpan(
-                    text: 'Kembalikan dalam ',
-                    style: TextStyle(color: _textGrey, fontSize: 12),
-                    children: [
-                      TextSpan(
-                        text: '4 hari',
-                        style: TextStyle(
-                          color: _gold,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          InkWell(
-            onTap: () => _notify(context, 'Permintaan perpanjangan diajukan'),
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0F2644),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: const Color(0xFF0284C7).withValues(alpha: 0.5),
-                  width: 1.2,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLoanSummary(
+    BuildContext context,
+    BorrowingItem item,
+    CatalogViewModel vm,
+  ) {
+    return Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: SizedBox(
+            width: 48,
+            height: 66,
+            child: BookCover(item.coverAsset),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-              child: const Text(
-                'Perpanjang',
-                style: TextStyle(
-                  color: _cyan,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
+              const SizedBox(height: 4),
+              Text(
+                'Batas kembali ${AppFormatters.formatDate(item.dueDate)}',
+                style: const TextStyle(color: _textGrey, fontSize: 12),
               ),
-            ),
+              Text(
+                item.status == BorrowStatus.overdue
+                    ? 'Terlambat ${item.lateDays} hari'
+                    : item.daysLeft == 0
+                    ? 'Jatuh tempo hari ini'
+                    : 'Sisa ${item.daysLeft} hari',
+                style: const TextStyle(color: _gold, fontSize: 12),
+              ),
+              if (item.status == BorrowStatus.active && !vm.canExtend(item))
+                Text(
+                  item.hasOtherReservation
+                      ? 'Direservasi anggota lain'
+                      : 'Sudah diperpanjang',
+                  style: const TextStyle(color: _textGrey, fontSize: 12),
+                ),
+            ],
           ),
-        ],
-      ),
+        ),
+        if (vm.canExtend(item))
+          TextButton(
+            onPressed: vm.isSubmitting || vm.isLoading ? null : () => confirmExtendLoan(context, item),
+            style: TextButton.styleFrom(foregroundColor: _cyan),
+            child: const Text('Perpanjang'),
+          ),
+      ],
     );
   }
 
@@ -462,12 +581,14 @@ class HomeView extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Kabar & Acara',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
+            const Flexible(
+              child: Text(
+                'Kabar & Acara',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
             TextButton(
