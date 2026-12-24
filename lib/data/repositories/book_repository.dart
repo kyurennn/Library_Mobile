@@ -1,6 +1,7 @@
+import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:library_mobile/data/models/book_model.dart';
+import 'package:library_mobile/data/models/book_reservation.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
-import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/data/services/book_service.dart';
 import 'package:library_mobile/data/services/loan_service.dart';
 
@@ -9,43 +10,52 @@ class LibrarySnapshot {
   final List<BookModel> books;
   final List<CategoryModel> categories;
   final List<LoanModel> myLoans;
-  final bool isFallback;
+  final List<BookReservation> reservations;
+  final String? reservationError;
 
   const LibrarySnapshot({
     required this.books,
     required this.categories,
     required this.myLoans,
-    this.isFallback = false,
+    this.reservations = const [],
+    this.reservationError,
   });
 }
 
 // Repository tunggal untuk katalog buku dan transaksi peminjaman (sesuai Architecture Best Practices)
 class BookRepository {
-  BookRepository({
-    BookService? bookService,
-    LoanService? loanService,
-  })  : _bookService = bookService ?? BookService(),
-        _loanService = loanService ?? LoanService();
+  BookRepository({BookService? bookService, LoanService? loanService})
+    : _bookService = bookService ?? BookService(),
+      _loanService = loanService ?? LoanService();
 
   final BookService _bookService;
   final LoanService _loanService;
 
   Future<LibrarySnapshot> fetchLibrarySnapshot() async {
+    // Katalog dan pinjaman tetap dapat dibaca saat API reservasi belum tersedia.
+    String? reservationError;
     final results = await Future.wait([
+      _loanService.getMyBookReservations().catchError((Object error) {
+        reservationError = error is ApiException && error.isNotFound
+            ? 'Server ini belum mendukung reservasi dan perpanjangan buku.'
+            : 'Gagal memuat reservasi buku. Silakan coba lagi.';
+        return <BookReservation>[];
+      }),
       _bookService.getBooks(limit: 100),
       _bookService.getCategories(),
       _loanService.getMyLoans(),
     ]);
 
-    final bookPage = results[0] as BookPageResult;
-    final categories = results[1] as List<CategoryModel>;
-    final loans = results[2] as List<LoanModel>;
+    final bookPage = results[1] as BookPageResult;
+    final categories = results[2] as List<CategoryModel>;
+    final loans = results[3] as List<LoanModel>;
 
     return LibrarySnapshot(
       books: bookPage.books,
       categories: categories,
       myLoans: loans,
-      isFallback: false,
+      reservations: results[0] as List<BookReservation>,
+      reservationError: reservationError,
     );
   }
 
@@ -53,12 +63,17 @@ class BookRepository {
     return _bookService.getBookDetail(bookId);
   }
 
-  Future<LoanModel> createLoan({
-    required int bookId,
-    int durationDays = 14,
-  }) {
+  Future<LoanModel> createLoan({required int bookId, int durationDays = 14}) {
     return _loanService.createLoan(bookId: bookId, durationDays: durationDays);
   }
+
+  Future<LoanModel> extendLoan(int loanId) => _loanService.extendLoan(loanId);
+
+  Future<BookReservation> reserveBook(int bookId) =>
+      _loanService.reserveBook(bookId);
+
+  Future<void> cancelBookReservation(int id) =>
+      _loanService.cancelBookReservation(id);
 
   Future<LoanModel> returnLoan(int loanId) {
     return _loanService.returnLoan(loanId);
@@ -66,28 +81,5 @@ class BookRepository {
 
   Future<List<LoanModel>> fetchMyLoans({String? status}) {
     return _loanService.getMyLoans(status: status);
-  }
-
-  // Data cadangan lokal jika server tidak dapat dijangkau (offline)
-  LibrarySnapshot fallbackSnapshot() {
-    final books = SampleModel.sampleList
-        .map(BookModel.fromSampleModel)
-        .toList();
-    final uniqueCategories = books
-        .map((b) => b.categoryName)
-        .toSet()
-        .toList()
-      ..sort();
-    final categories = [
-      for (int i = 0; i < uniqueCategories.length; i++)
-        CategoryModel(id: i + 1, name: uniqueCategories[i]),
-    ];
-
-    return LibrarySnapshot(
-      books: books,
-      categories: categories,
-      myLoans: const [],
-      isFallback: true,
-    );
   }
 }

@@ -1,3 +1,5 @@
+import 'package:library_mobile/data/models/book_model.dart';
+
 // Model peminjaman buku sesuai respons toLoanView() di backend NestJS
 class LoanBookSummary {
   final int id;
@@ -17,6 +19,8 @@ class LoanBookSummary {
     this.coverKey,
     this.coverUrl,
   });
+
+  String? get resolvedCover => BookModel.resolveCover(coverKey, coverUrl);
 
   factory LoanBookSummary.fromJson(Map<String, dynamic> json) {
     return LoanBookSummary(
@@ -69,6 +73,8 @@ class LoanModel {
   final int lateDays;
   final int fineAmount;
   final int fineEstimate;
+  final int renewalCount;
+  final bool hasOtherReservation;
 
   const LoanModel({
     required this.id,
@@ -85,6 +91,8 @@ class LoanModel {
     required this.lateDays,
     required this.fineAmount,
     required this.fineEstimate,
+    this.renewalCount = 0,
+    this.hasOtherReservation = false,
   });
 
   bool get isActive => status == 'ACTIVE';
@@ -92,6 +100,8 @@ class LoanModel {
 
   factory LoanModel.fromJson(Map<String, dynamic> json) {
     return LoanModel(
+      renewalCount: (json['renewalCount'] as num?)?.toInt() ?? 0,
+      hasOtherReservation: json['hasOtherReservation'] == true,
       id: (json['id'] as num?)?.toInt() ?? 0,
       bookId: (json['bookId'] as num?)?.toInt() ?? 0,
       memberId: (json['memberId'] as num?)?.toInt() ?? 0,

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
-import 'package:library_mobile/data/dummy/borrowing_dummy.dart';
+import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
+import 'package:provider/provider.dart';
 import 'package:library_mobile/features/user/profile/views/borrowing_list_page.dart';
 import 'package:library_mobile/features/user/profile/views/fine_page.dart';
 import 'package:library_mobile/features/user/profile/views/library_location_detail_view.dart';
@@ -23,8 +25,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final activeCount = BorrowingDummy.activeCount;
-    final outstandingFine = BorrowingDummy.totalOutstandingFine;
+    final vm = context.watch<CatalogViewModel>();
+    final user = AuthSession.instance.currentUser;
+    final activeCount = vm.activeLoanCount;
+    final outstandingFine = vm.outstandingFine;
 
     return Scaffold(
       backgroundColor: const Color(0xFF0F172A), // Warna latar belakang gelap
@@ -47,19 +51,19 @@ class _ProfilePageState extends State<ProfilePage> {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
+                      children: [
                         Text(
-                          'Hi, Kane!',
-                          style: TextStyle(
+                          'Hi, ${user?.name.split(' ').first ?? 'Anggota'}!',
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
-                          'Library Card : #103022400147',
-                          style: TextStyle(color: Colors.grey, fontSize: 12),
+                          'Library Card : ${user?.memberCode ?? '-'}',
+                          style: const TextStyle(color: Colors.grey, fontSize: 12),
                         ),
                       ],
                     ),
@@ -89,7 +93,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 icon: Icons.menu_book,
                 title: 'Daftar Peminjaman',
                 subtitle: 'Daftar peminjaman buku yang...',
-                trailingInfo: '$activeCount Aktif',
+                trailingInfo: vm.hasLoaded ? '$activeCount Aktif' : '-',
                 trailingColor: Colors.blue,
                 onTap: () => _open(const BorrowingListPage()),
               ),
@@ -98,7 +102,9 @@ class _ProfilePageState extends State<ProfilePage> {
                 icon: Icons.account_balance_wallet_outlined,
                 title: 'Denda',
                 subtitle: 'Denda yang sudah dan harus...',
-                trailingInfo: outstandingFine == 0
+                trailingInfo: !vm.hasLoaded
+                    ? '-'
+                    : outstandingFine == 0
                     ? 'Rp 0 (Lunas)'
                     : AppFormatters.formatCurrency(outstandingFine),
                 trailingColor:

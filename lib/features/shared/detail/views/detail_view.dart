@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/app/config/routes.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/core/utils/string_extensions.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
@@ -37,14 +39,8 @@ class _DetailViewState extends State<DetailView> {
   bool _isSearching = false;
   BookModel? _freshDetail;
 
-  static final BookModel _fallbackBook =
-      BookModel.fromSampleModel(SampleModel.sampleList.first);
-
-  BookModel get _initialBook {
-    if (widget.bookModel != null) return widget.bookModel!;
-    if (widget.book != null) return BookModel.fromSampleModel(widget.book!);
-    return _fallbackBook;
-  }
+  BookModel? get _initialBook => widget.bookModel ??
+      (widget.book == null ? null : BookModel.fromSampleModel(widget.book!));
 
   @override
   void initState() {
@@ -52,8 +48,8 @@ class _DetailViewState extends State<DetailView> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final vm = context.read<CatalogViewModel>();
-      final id = _initialBook.id;
-      if (id > 0) {
+      final id = _initialBook?.id;
+      if (id != null && id > 0) {
         final fresh = await vm.refreshBookDetail(id);
         if (mounted && fresh != null) {
           setState(() => _freshDetail = fresh);
@@ -67,13 +63,6 @@ class _DetailViewState extends State<DetailView> {
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
-  }
-
-  BookModel _resolveBook(CatalogViewModel vm) {
-    final liveInStore = vm.findBookById(_initialBook.id);
-    if (liveInStore != null) return liveInStore;
-    if (_freshDetail != null) return _freshDetail!;
-    return _initialBook;
   }
 
   String _formatPublishedDate(BookModel book) {
@@ -127,7 +116,7 @@ class _DetailViewState extends State<DetailView> {
             final dueDate = today.add(Duration(days: selectedDays));
             final isBusy = sheetContext.watch<CatalogViewModel>().isSubmitting;
 
-            return Padding(
+            return SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
                 20,
                 12,
@@ -174,6 +163,10 @@ class _DetailViewState extends State<DetailView> {
                     ),
                     child: Column(
                       children: [
+                        if (AuthSession.instance.currentUser case final user?) ...[
+                          _sheetInfoRow('Peminjam', user.name),
+                          const SizedBox(height: 8),
+                        ],
                         _sheetInfoRow(
                           'Stok tersedia',
                           '${book.availableCopies} dari ${book.totalCopies} buku',
@@ -331,12 +324,15 @@ class _DetailViewState extends State<DetailView> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label, style: const TextStyle(color: _textGrey, fontSize: 12.5)),
-        Text(
-          value,
-          style: TextStyle(
-            color: valueColor ?? Colors.white,
-            fontSize: 12.5,
-            fontWeight: FontWeight.bold,
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              color: valueColor ?? Colors.white,
+              fontSize: 12.5,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
       ],
@@ -346,7 +342,17 @@ class _DetailViewState extends State<DetailView> {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<CatalogViewModel>();
-    final book = _resolveBook(vm);
+    final initial = _initialBook;
+    if (initial == null) {
+      return Scaffold(
+        backgroundColor: _bg,
+        appBar: _buildAppBar(),
+        body: const Center(
+          child: Text('Buku tidak ditemukan.', style: TextStyle(color: Colors.white)),
+        ),
+      );
+    }
+    final book = vm.findBookById(initial.id) ?? _freshDetail ?? initial;
 
     return PrimaryScrollController(
       controller: _scrollController,
@@ -611,22 +617,7 @@ class _DetailViewState extends State<DetailView> {
   }
 
   Widget _buildCover(BookModel book) {
-    final cover = book.resolvedCover;
-    if (cover.isUsable) {
-      if (cover!.startsWith('http')) {
-        return Image.network(
-          cover,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => _buildPlaceholder(),
-        );
-      }
-      return Image.asset(
-        cover,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _buildPlaceholder(),
-      );
-    }
-    return _buildPlaceholder();
+    return BookCover(book.resolvedCover, placeholder: _buildPlaceholder());
   }
 
   Widget _buildPlaceholder() {
@@ -783,25 +774,45 @@ class _DetailViewState extends State<DetailView> {
     );
   }
 
-  // FR-04: Tombol aksi pengajuan peminjaman buku
+  // FR-04 dan FR-06: stok menentukan pilihan pinjam atau reservasi.
   Widget _buildActions(BookModel book, CatalogViewModel vm) {
     final alreadyBorrowed = vm.isBookBorrowedByMe(book.id);
     final limitReached = vm.isLoanLimitReached;
-    final canBorrow = book.isAvailable && !alreadyBorrowed && !limitReached;
 
     String buttonLabel;
     IconData buttonIcon;
     String? helperNote;
+    VoidCallback? onPressed;
 
-    if (alreadyBorrowed) {
+    if (!vm.hasLoaded || vm.findBookById(book.id) == null) {
+      buttonLabel = vm.isLoading ? 'Memuat data buku' : 'Muat ulang katalog';
+      buttonIcon = Icons.refresh;
+      helperNote = vm.errorMessage;
+      if (!vm.isLoading) onPressed = vm.refresh;
+    } else if (alreadyBorrowed) {
       buttonLabel = 'Sedang Kamu Pinjam';
       buttonIcon = Icons.check_circle_rounded;
       helperNote = 'Kembalikan buku ini terlebih dahulu sebelum meminjam lagi.';
+    } else if (book.availableCopies == 0) {
+      if (vm.isReservedByMe(book.id)) {
+        buttonLabel = 'Lihat Reservasi';
+        buttonIcon = Icons.bookmark_added_rounded;
+        helperNote = 'Kamu sudah masuk antrean buku ini.';
+        onPressed = () =>
+            Navigator.pushNamed(context, AppRoutes.bookReservations);
+      } else {
+        buttonLabel = 'Reservasi';
+        buttonIcon = Icons.bookmark_add_outlined;
+        helperNote = 'Stok Sedang Habis';
+        onPressed = () async {
+          final result = await vm.reserveBook(book);
+          if (mounted) _showSnack(result.message, isError: !result.success);
+        };
+      }
     } else if (!book.isAvailable) {
       buttonLabel = 'Stok Sedang Habis';
       buttonIcon = Icons.hourglass_disabled_rounded;
-      helperNote =
-          'Semua eksemplar sedang dipinjam. Fitur reservasi antrean buku (FR-06) akan segera terhubung di tombol ini.';
+      helperNote = 'Buku ini belum dapat dipinjam.';
     } else if (limitReached) {
       buttonLabel =
           'Batas ${CatalogViewModel.maxActiveLoans} Pinjaman Tercapai';
@@ -811,6 +822,7 @@ class _DetailViewState extends State<DetailView> {
     } else {
       buttonLabel = 'Ajukan Peminjaman';
       buttonIcon = Icons.menu_book_rounded;
+      onPressed = () => _showBorrowSheet(book, vm);
     }
 
     return Column(
@@ -820,9 +832,7 @@ class _DetailViewState extends State<DetailView> {
           width: double.infinity,
           height: 52,
           child: ElevatedButton.icon(
-            onPressed: canBorrow && !vm.isSubmitting
-                ? () => _showBorrowSheet(book, vm)
-                : null,
+            onPressed: vm.isSubmitting ? null : onPressed,
             style: ElevatedButton.styleFrom(
               backgroundColor: _cyan,
               foregroundColor: _bg,
@@ -831,7 +841,7 @@ class _DetailViewState extends State<DetailView> {
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                side: canBorrow
+                side: onPressed != null
                     ? BorderSide.none
                     : const BorderSide(color: _cardBorder),
               ),

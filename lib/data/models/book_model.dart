@@ -78,17 +78,19 @@ class BookModel {
     'BM': 'assets/images/Books/Book cover Bumi Manusia.png',
     'N5M': 'assets/images/Books/Book cover (1).png',
     'AH': 'assets/images/Books/Book cover Atomic habtis.png',
+    'ARW': 'assets/images/Books/ARW.jpg',
+    'DTL': 'assets/images/Books/DTL.jpg',
+    'MRI': 'assets/images/Books/MRI.jpg',
+    'surrounded': 'assets/images/Books/surrounded.jpg',
   };
 
-  String? get resolvedCover {
-    if (coverUrl != null && coverUrl!.trim().isNotEmpty) {
-      return coverUrl!.trim();
-    }
-    if (coverKey != null && _localCoverByKey.containsKey(coverKey)) {
-      return _localCoverByKey[coverKey];
-    }
-    return null;
+  static String? resolveCover(String? key, String? url) {
+    final source = url?.trim();
+    if (source != null && source.isNotEmpty) return source;
+    return _localCoverByKey[key?.trim()];
   }
+
+  String? get resolvedCover => resolveCover(coverKey, coverUrl);
 
   BookModel copyWith({
     int? id,
