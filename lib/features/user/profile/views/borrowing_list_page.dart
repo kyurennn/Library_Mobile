@@ -630,7 +630,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
                   _sheetRow(
                     'Denda',
                     item.fineStatus == FineStatus.paid
-                        ? '${AppFormatters.formatCurrency(item.fine)} (Lunas)'
+                        ? '${AppFormatters.formatCurrency(item.fine)} (Lunas simulasi)'
                         : AppFormatters.formatCurrency(item.fine),
                     valueColor:
                         item.fineStatus == FineStatus.paid ? _green : _red,

@@ -222,7 +222,7 @@ class SampleModel {
           isbn: '978-1-59030-225-5',
           description:
               'Risalah klasik tentang strategi, kepemimpinan, dan pengambilan keputusan bijak dalam menghadapi tantangan.',
-          coverUrl: null,
+          coverUrl: 'assets/images/Books/ARW.jpg',
           rating: 4.7,
           publishedYear: 2005,
           isAvailable: false,

@@ -25,9 +25,9 @@ class BorrowingItem {
   final String? coverAsset;
   final String location;
   final DateTime borrowDate;
-  final DateTime dueDate;
-  final DateTime? returnDate;
-  final int extendCount;
+  DateTime dueDate;
+  DateTime? returnDate;
+  int extendCount;
   final int? serverFine;
   final int? serverLateDays;
 

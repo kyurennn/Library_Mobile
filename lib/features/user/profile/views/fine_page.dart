@@ -26,6 +26,12 @@ class _FinePageState extends State<FinePage> {
   static const Color _textGrey = Color(0xFF94A3B8);
 
   static const List<String> _tabs = ['Belum Lunas', 'Riwayat'];
+  static const List<_PaymentMethod> _methods = [
+    _PaymentMethod('QRIS', 'Scan dengan e-wallet / m-banking', Icons.qr_code_2),
+    _PaymentMethod('Virtual Account', 'Transfer via bank', Icons.account_balance),
+    _PaymentMethod('Bayar di Loket', 'Tunai di meja sirkulasi', Icons.storefront_outlined),
+  ];
+
   int _selectedTab = 0;
 
   // Data bersama dengan ProfilePage & BorrowingListPage
@@ -81,6 +87,16 @@ class _FinePageState extends State<FinePage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (vm.isUsingFallback)
+            const Text(CatalogViewModel.offlineMessage, style: TextStyle(color: _amber)),
+          if (paid.isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text(
+                'Riwayat pembayaran ini hanya simulasi. Konfirmasi tagihan asli di loket.',
+                style: TextStyle(color: _amber),
+              ),
+            ),
           _buildSummaryCard(running, unpaid, paid),
           const SizedBox(height: 20),
           _buildTabs(),
@@ -144,7 +160,7 @@ class _FinePageState extends State<FinePage> {
           const SizedBox(height: 4),
           Text(
             isClear
-                ? 'Semua denda sudah lunas. Terima kasih!'
+                ? (paid.isEmpty ? 'Tidak ada tagihan denda.' : 'Semua denda lunas dalam simulasi.')
                 : 'Lunasi denda agar tetap bisa meminjam buku baru.',
             style: const TextStyle(color: _textGrey, fontSize: 12),
           ),
@@ -284,8 +300,9 @@ class _FinePageState extends State<FinePage> {
   Widget _buildSectionTitle(String title, String subtitle) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.end,
+        spacing: 8,
         children: [
           Text(
             title,
@@ -295,7 +312,6 @@ class _FinePageState extends State<FinePage> {
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(width: 8),
           Text(subtitle, style: const TextStyle(color: _textGrey, fontSize: 11.5)),
         ],
       ),
@@ -460,7 +476,7 @@ class _FinePageState extends State<FinePage> {
               'Denda keterlambatan '
               '${AppFormatters.formatCurrency(BorrowingItem.finePerDay)}/hari per buku. '
               'Denda berjalan terus bertambah sampai buku dikembalikan, '
-              'lalu bisa dikonfirmasi dengan petugas di loket.',
+              'lalu bisa dibayar lewat QRIS, Virtual Account, atau di loket (simulasi).',
               style: const TextStyle(color: _textGrey, fontSize: 12, height: 1.4),
             ),
           ),
@@ -518,7 +534,7 @@ class _FinePageState extends State<FinePage> {
                 ),
               ),
               child: const Text(
-                'Info Pembayaran',
+                'Bayar Sekarang',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
@@ -535,12 +551,13 @@ class _FinePageState extends State<FinePage> {
 
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: _cardBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetContext) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -588,7 +605,7 @@ class _FinePageState extends State<FinePage> {
               ),
               const SizedBox(height: 16),
               if (status == FineStatus.unpaid)
-                _fullButton('Info Pembayaran', _blue, () {
+                _fullButton('Bayar Denda Ini', _blue, () {
                   Navigator.pop(sheetContext);
                   _showPaymentSheet([item]);
                 })
@@ -610,22 +627,138 @@ class _FinePageState extends State<FinePage> {
   // ---------- Pembayaran ----------
 
   void _showPaymentSheet(List<BorrowingItem> toPay) {
+    final total = _sum(toPay);
+    String selected = _methods.first.name;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _cardBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHandle(),
+                const SizedBox(height: 16),
+                const Text(
+                  'Pilih Metode Pembayaran',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${toPay.length} denda · ${AppFormatters.formatCurrency(total)}',
+                  style: const TextStyle(color: _textGrey, fontSize: 12.5),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Simulasi saja. Tidak ada uang yang ditagih dan tagihan di server tetap sama.',
+                  style: TextStyle(color: _amber, fontSize: 12),
+                ),
+                const SizedBox(height: 12),
+                for (final m in _methods)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => setSheetState(() => selected = m.name),
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: _bg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: selected == m.name ? _blue : _border,
+                            width: selected == m.name ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(m.icon, color: Colors.white70, size: 22),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    m.name,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                  Text(
+                                    m.description,
+                                    style: const TextStyle(
+                                        color: _textGrey, fontSize: 11.5),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              selected == m.name
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_off,
+                              color: selected == m.name ? _blue : _textGrey,
+                              size: 20,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                _fullButton(
+                  'Bayar ${AppFormatters.formatCurrency(total)}',
+                  _blue,
+                  () {
+                    Navigator.pop(sheetContext);
+                    _pay(toPay, selected);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Simulasi pembayaran (nanti diganti panggilan API)
+  Future<void> _pay(List<BorrowingItem> toPay, String method) async {
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: _cardBg,
-        title: const Text('Pembayaran di loket', style: TextStyle(color: Colors.white)),
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: Center(child: CircularProgressIndicator()),
+      ),
+    );
+    await Future.delayed(const Duration(milliseconds: 1200));
+    if (!mounted) return;
+    Navigator.pop(context); // tutup loading
+
+    final total = _sum(toPay);
+    final paid = context.read<CatalogViewModel>().simulateFinePayment(toPay, method);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
         content: Text(
-          'Tunjukkan kartu anggota kepada petugas untuk memeriksa dan membayar '
-          'denda ${AppFormatters.formatCurrency(_sum(toPay))}.',
-          style: const TextStyle(color: Colors.white70),
+          paid
+              ? 'Simulasi pembayaran ${AppFormatters.formatCurrency(total)} via $method berhasil'
+              : 'Tagihan berubah. Periksa kembali daftar denda.',
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Mengerti', style: TextStyle(color: Colors.white)),
-          ),
-        ],
+        backgroundColor: paid ? _green : _red,
       ),
     );
   }
@@ -710,7 +843,15 @@ class _FinePageState extends State<FinePage> {
         FineStatus.unpaid =>
           'Dikembalikan ${AppFormatters.formatDate(item.returnDate!)} · menunggu pembayaran',
         FineStatus.paid =>
-          'Dibayar ${AppFormatters.formatDate(item.finePaidDate!)} via ${item.finePaymentMethod ?? '-'}',
+          'Simulasi ${AppFormatters.formatDate(item.finePaidDate!)} via ${item.finePaymentMethod ?? '-'}',
         FineStatus.none => '-',
       };
+}
+
+class _PaymentMethod {
+  final String name;
+  final String description;
+  final IconData icon;
+
+  const _PaymentMethod(this.name, this.description, this.icon);
 }
