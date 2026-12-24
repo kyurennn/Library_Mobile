@@ -1,0 +1,877 @@
+import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/routes.dart';
+import 'package:library_mobile/core/utils/formatters.dart';
+import 'package:library_mobile/core/utils/string_extensions.dart';
+import 'package:library_mobile/core/widgets/bottom_padding.dart';
+import 'package:library_mobile/data/models/book_model.dart';
+import 'package:library_mobile/data/models/sample_model.dart';
+import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
+import 'package:provider/provider.dart';
+
+// Halaman detail buku (FR-03: detail & stok ketersediaan, FR-04: ajukan peminjaman)
+class DetailView extends StatefulWidget {
+  final BookModel? bookModel;
+  // Dipertahankan nullable agar kompatibel dengan halaman lama yang meneruskan SampleModel
+  final SampleModel? book;
+
+  const DetailView({super.key, this.bookModel, this.book});
+
+  @override
+  State<DetailView> createState() => _DetailViewState();
+}
+
+class _DetailViewState extends State<DetailView> {
+  static const Color _bg = Color(0xFF0B132B);
+  static const Color _cardBg = Color(0xFF131D33);
+  static const Color _cardBorder = Color(0xFF1E2D4A);
+  static const Color _cyan = Color(0xFF00A8E8);
+  static const Color _green = Color(0xFF10B981);
+  static const Color _amber = Color(0xFFF59E0B);
+  static const Color _red = Color(0xFFF87171);
+  static const Color _textGrey = Color(0xFF8E9BAE);
+  static const Color _subGrey = Color(0xFF64748B);
+  static const Color _chipBg = Color(0xFF1E2D4A);
+
+  final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  bool _isSearching = false;
+  BookModel? _freshDetail;
+
+  static final BookModel _fallbackBook =
+      BookModel.fromSampleModel(SampleModel.sampleList.first);
+
+  BookModel get _initialBook {
+    if (widget.bookModel != null) return widget.bookModel!;
+    if (widget.book != null) return BookModel.fromSampleModel(widget.book!);
+    return _fallbackBook;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final vm = context.read<CatalogViewModel>();
+      final id = _initialBook.id;
+      if (id > 0) {
+        final fresh = await vm.refreshBookDetail(id);
+        if (mounted && fresh != null) {
+          setState(() => _freshDetail = fresh);
+        }
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  BookModel _resolveBook(CatalogViewModel vm) {
+    final liveInStore = vm.findBookById(_initialBook.id);
+    if (liveInStore != null) return liveInStore;
+    if (_freshDetail != null) return _freshDetail!;
+    return _initialBook;
+  }
+
+  String _formatPublishedDate(BookModel book) {
+    if (book.publishedAt.isUsable) {
+      final parsed = DateTime.tryParse(book.publishedAt!);
+      if (parsed != null) return AppFormatters.formatDate(parsed);
+      return book.publishedAt!;
+    }
+    return book.publishYear.toString();
+  }
+
+  void _submitSearch(String value) {
+    final query = value.trim();
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _isSearching = false;
+      _searchController.clear();
+    });
+    context.read<CatalogViewModel>().setSearchQuery(query);
+    Navigator.of(context).pushNamed(AppRoutes.catalog);
+  }
+
+  void _showSnack(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? _red : _green,
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
+  // FR-04: Bottom sheet konfirmasi pengajuan peminjaman (pilih durasi 7/14/21 hari)
+  void _showBorrowSheet(BookModel book, CatalogViewModel vm) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    int selectedDays = 14;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _cardBg,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            final now = DateTime.now();
+            final today = DateTime(now.year, now.month, now.day);
+            final dueDate = today.add(Duration(days: selectedDays));
+            final isBusy = sheetContext.watch<CatalogViewModel>().isSubmitting;
+
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                12,
+                20,
+                BottomPadding.of(sheetContext, minimum: 20),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: _cardBorder,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Ajukan Peminjaman Buku',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${book.title} · ${book.author}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: _textGrey, fontSize: 13),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: _bg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _cardBorder),
+                    ),
+                    child: Column(
+                      children: [
+                        _sheetInfoRow(
+                          'Stok tersedia',
+                          '${book.availableCopies} dari ${book.totalCopies} buku',
+                          valueColor: _green,
+                        ),
+                        const SizedBox(height: 8),
+                        _sheetInfoRow(
+                          'Kuota pinjaman kamu',
+                          '${vm.activeLoanCount}/${CatalogViewModel.maxActiveLoans} aktif',
+                        ),
+                        const SizedBox(height: 8),
+                        _sheetInfoRow(
+                          'Perkiraan jatuh tempo',
+                          AppFormatters.formatDate(dueDate),
+                          valueColor: _cyan,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Pilih lama peminjaman',
+                    style: TextStyle(
+                      color: _textGrey,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: CatalogViewModel.allowedDurations.map((days) {
+                      final active = selectedDays == days;
+                      return Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            right: days == CatalogViewModel.allowedDurations.last
+                                ? 0
+                                : 8,
+                          ),
+                          child: InkWell(
+                            onTap: isBusy
+                                ? null
+                                : () =>
+                                    setSheetState(() => selectedDays = days),
+                            borderRadius: BorderRadius.circular(10),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? _cyan.withValues(alpha: 0.18)
+                                    : _bg,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: active ? _cyan : _cardBorder,
+                                  width: active ? 1.5 : 1,
+                                ),
+                              ),
+                              child: Text(
+                                '$days hari',
+                                style: TextStyle(
+                                  color: active ? _cyan : Colors.white,
+                                  fontWeight: active
+                                      ? FontWeight.bold
+                                      : FontWeight.w500,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Keterlambatan pengembalian dikenakan denda Rp 1.000/hari.',
+                    style: TextStyle(color: _subGrey, fontSize: 11.5),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed:
+                              isBusy ? null : () => Navigator.pop(sheetContext),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 48),
+                            side: const BorderSide(color: _cardBorder),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Text('Batal'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 2,
+                        child: ElevatedButton(
+                          onPressed: isBusy
+                              ? null
+                              : () async {
+                                  final result = await vm.borrowBook(
+                                    book: book,
+                                    durationDays: selectedDays,
+                                  );
+                                  if (!mounted) return;
+                                  if (sheetContext.mounted) {
+                                    Navigator.pop(sheetContext);
+                                  }
+                                  _showSnack(
+                                    result.message,
+                                    isError: !result.success,
+                                  );
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _cyan,
+                            foregroundColor: _bg,
+                            minimumSize: const Size(0, 48),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: isBusy
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: _bg,
+                                  ),
+                                )
+                              : const Text(
+                                  'Konfirmasi Pinjam',
+                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _sheetInfoRow(String label, String value, {Color? valueColor}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: const TextStyle(color: _textGrey, fontSize: 12.5)),
+        Text(
+          value,
+          style: TextStyle(
+            color: valueColor ?? Colors.white,
+            fontSize: 12.5,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = context.watch<CatalogViewModel>();
+    final book = _resolveBook(vm);
+
+    return PrimaryScrollController(
+      controller: _scrollController,
+      child: Scaffold(
+        backgroundColor: _bg,
+        appBar: _buildAppBar(),
+        body: Scrollbar(
+          controller: _scrollController,
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              16,
+              20,
+              BottomPadding.of(context, minimum: 24),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeaderSection(book),
+                const SizedBox(height: 18),
+                _buildAvailabilityBanner(book, vm),
+                const SizedBox(height: 24),
+                _buildSynopsis(book),
+                const SizedBox(height: 24),
+                _buildInfoCard(book),
+                const SizedBox(height: 24),
+                _buildActions(book, vm),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar() {
+    final backButton = IconButton(
+      icon: const Icon(Icons.arrow_back, color: Colors.white),
+      onPressed: () {
+        if (_isSearching) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          setState(() {
+            _isSearching = false;
+            _searchController.clear();
+          });
+        } else if (Navigator.canPop(context)) {
+          Navigator.pop(context);
+        }
+      },
+    );
+
+    if (_isSearching) {
+      return AppBar(
+        backgroundColor: _bg,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: backButton,
+        titleSpacing: 0,
+        title: TextField(
+          controller: _searchController,
+          autofocus: true,
+          autocorrect: false,
+          textInputAction: TextInputAction.search,
+          style: const TextStyle(color: Colors.white, fontSize: 16),
+          cursorColor: _cyan,
+          decoration: const InputDecoration(
+            hintText: 'Cari judul, penulis, atau ISBN...',
+            hintStyle: TextStyle(color: _textGrey, fontSize: 14),
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            filled: false,
+            contentPadding: EdgeInsets.zero,
+          ),
+          onSubmitted: _submitSearch,
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.search, color: _textGrey, size: 24),
+            onPressed: () => _submitSearch(_searchController.text),
+          ),
+          const SizedBox(width: 4),
+        ],
+      );
+    }
+
+    return AppBar(
+      backgroundColor: _bg,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      leading: backButton,
+      titleSpacing: 0,
+      title: const Text(
+        'Detail Buku',
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      actions: [
+        IconButton(
+          tooltip: 'Cari buku lain',
+          icon: const Icon(Icons.search, color: _textGrey, size: 24),
+          onPressed: () => setState(() => _isSearching = true),
+        ),
+        const SizedBox(width: 4),
+      ],
+    );
+  }
+
+  Widget _buildHeaderSection(BookModel book) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 126,
+          child: Container(
+            width: 126,
+            height: 184,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.4),
+                  blurRadius: 16,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: _buildCover(book),
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 2),
+              Text(
+                (book.genre.isUsable ? book.genre! : 'KOLEKSI PERPUSTAKAAN')
+                    .toUpperCase(),
+                style: const TextStyle(
+                  color: _cyan,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.8,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                book.title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  height: 1.18,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                book.author.orPlaceholder(),
+                style: const TextStyle(color: _textGrey, fontSize: 14.5),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _buildChip(book.categoryName.orPlaceholder()),
+                  _buildChip(book.publishYear.toString()),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // FR-03: Banner status ketersediaan & stok eksemplar buku
+  Widget _buildAvailabilityBanner(BookModel book, CatalogViewModel vm) {
+    final alreadyBorrowed = vm.isBookBorrowedByMe(book.id);
+    final Color accent = alreadyBorrowed
+        ? _cyan
+        : book.isAvailable
+            ? _green
+            : _amber;
+    final IconData icon = alreadyBorrowed
+        ? Icons.bookmark_added_rounded
+        : book.isAvailable
+            ? Icons.check_circle_outline_rounded
+            : Icons.hourglass_empty_rounded;
+    final String title = alreadyBorrowed
+        ? 'Sedang Kamu Pinjam'
+        : book.isAvailable
+            ? 'Tersedia untuk Dipinjam'
+            : 'Stok Habis · Sedang Dipinjam';
+    final String subtitle =
+        '${book.availableCopies} tersedia dari ${book.totalCopies} eksemplar · ${book.activeLoans} sedang dipinjam';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accent.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: accent, size: 24),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChip(String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: _chipBg,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Color(0xFFCBD5E1),
+          fontSize: 12.5,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCover(BookModel book) {
+    final cover = book.resolvedCover;
+    if (cover.isUsable) {
+      if (cover!.startsWith('http')) {
+        return Image.network(
+          cover,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _buildPlaceholder(),
+        );
+      }
+      return Image.asset(
+        cover,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => _buildPlaceholder(),
+      );
+    }
+    return _buildPlaceholder();
+  }
+
+  Widget _buildPlaceholder() {
+    return Container(
+      color: _chipBg,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.auto_stories_rounded, color: _cyan, size: 30),
+            SizedBox(height: 8),
+            Text(
+              'Cover belum\ntersedia',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: _textGrey,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                height: 1.3,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSynopsis(BookModel book) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Sinopsis',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          book.synopsis.orPlaceholder('Sinopsis belum tersedia.'),
+          style: const TextStyle(color: _textGrey, fontSize: 14.5, height: 1.55),
+        ),
+      ],
+    );
+  }
+
+  // FR-03: Informasi lengkap buku termasuk ISBN, stok, tanggal terbit, & lokasi rak
+  Widget _buildInfoCard(BookModel book) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Informasi Buku',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: _cardBg,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _cardBorder),
+          ),
+          child: Column(
+            children: [
+              _buildInfoRow('Penulis', book.author.orPlaceholder()),
+              const SizedBox(height: 12),
+              _buildInfoRow('ISBN', book.isbn.orPlaceholder('Belum terdaftar')),
+              const SizedBox(height: 12),
+              _buildInfoRow('Terbit', _formatPublishedDate(book)),
+              const SizedBox(height: 12),
+              _buildInfoRow(
+                'Stok',
+                '${book.availableCopies} tersedia / ${book.totalCopies} total',
+                valueColor: book.isAvailable ? _green : _amber,
+              ),
+              const SizedBox(height: 14),
+              const Divider(color: _cardBorder, height: 1),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: _chipBg,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.location_on_outlined,
+                      color: _cyan,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Lokasi Rak',
+                          style: TextStyle(color: _textGrey, fontSize: 12),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          book.fullLocation.orPlaceholder(),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInfoRow(String label, String value, {Color? valueColor}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 84,
+          child: Text(
+            label,
+            style: const TextStyle(color: _subGrey, fontSize: 13.5),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(
+              color: valueColor ?? Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // FR-04: Tombol aksi pengajuan peminjaman buku
+  Widget _buildActions(BookModel book, CatalogViewModel vm) {
+    final alreadyBorrowed = vm.isBookBorrowedByMe(book.id);
+    final limitReached = vm.isLoanLimitReached;
+    final canBorrow = book.isAvailable && !alreadyBorrowed && !limitReached;
+
+    String buttonLabel;
+    IconData buttonIcon;
+    String? helperNote;
+
+    if (alreadyBorrowed) {
+      buttonLabel = 'Sedang Kamu Pinjam';
+      buttonIcon = Icons.check_circle_rounded;
+      helperNote = 'Kembalikan buku ini terlebih dahulu sebelum meminjam lagi.';
+    } else if (!book.isAvailable) {
+      buttonLabel = 'Stok Sedang Habis';
+      buttonIcon = Icons.hourglass_disabled_rounded;
+      helperNote =
+          'Semua eksemplar sedang dipinjam. Fitur reservasi antrean buku (FR-06) akan segera terhubung di tombol ini.';
+    } else if (limitReached) {
+      buttonLabel =
+          'Batas ${CatalogViewModel.maxActiveLoans} Pinjaman Tercapai';
+      buttonIcon = Icons.block_rounded;
+      helperNote =
+          'Kamu sedang meminjam ${vm.activeLoanCount}/${CatalogViewModel.maxActiveLoans} buku aktif.';
+    } else {
+      buttonLabel = 'Ajukan Peminjaman';
+      buttonIcon = Icons.menu_book_rounded;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: ElevatedButton.icon(
+            onPressed: canBorrow && !vm.isSubmitting
+                ? () => _showBorrowSheet(book, vm)
+                : null,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _cyan,
+              foregroundColor: _bg,
+              disabledBackgroundColor: _cardBg,
+              disabledForegroundColor: _textGrey,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: canBorrow
+                    ? BorderSide.none
+                    : const BorderSide(color: _cardBorder),
+              ),
+            ),
+            icon: Icon(buttonIcon, size: 20),
+            label: Text(
+              buttonLabel,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+        if (helperNote != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            helperNote,
+            style: const TextStyle(color: _textGrey, fontSize: 12, height: 1.4),
+          ),
+        ],
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton(
+            onPressed: () {
+              if (Navigator.canPop(context)) Navigator.pop(context);
+            },
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              side: const BorderSide(color: _cardBorder),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: const Text(
+              'Kembali',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
