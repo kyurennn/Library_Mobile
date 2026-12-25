@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
+import 'package:library_mobile/core/widgets/bottom_padding.dart';
 import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
+import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
 import 'package:library_mobile/features/user/map/view_models/location_view_model.dart';
 import 'package:library_mobile/features/user/map/widgets/campus_map.dart';
 import 'package:library_mobile/features/user/map/widgets/friend_avatar.dart';
+import 'package:library_mobile/features/user/notifications/views/notifications_view.dart';
+import 'package:provider/provider.dart';
 
-// Halaman peta interaktif kampus
+// Halaman peta live interaktif Open Library Telkom University
 class MapView extends StatefulWidget {
   const MapView({super.key});
 
@@ -28,10 +34,13 @@ class _MapViewState extends State<MapView> {
 
   final LocationViewModel _location = LocationViewModel.instance;
   final TextEditingController _search = TextEditingController();
-  final TransformationController _mapController = TransformationController();
+  final ScrollController _scrollController = ScrollController();
+  final MapController _mapController = MapController();
 
   int _floorIndex = MapDummy.defaultFloorIndex;
   String _query = '';
+  LiveMapStyle _mapStyle = LiveMapStyle.standard;
+  bool _navigating = false;
 
   MapFloor get _floor => MapDummy.floors[_floorIndex];
 
@@ -44,6 +53,7 @@ class _MapViewState extends State<MapView> {
   @override
   void dispose() {
     _search.dispose();
+    _scrollController.dispose();
     _mapController.dispose();
     super.dispose();
   }
@@ -58,7 +68,45 @@ class _MapViewState extends State<MapView> {
     return null;
   }
 
-  // Pencarian juga memindahkan tab lantai jika cocok dengan nama zonanya
+  MapZone get _targetZone {
+    return _searchedZone ??
+        MapDummy.zoneByName(_floor.zoneName) ??
+        MapDummy.zones.first;
+  }
+
+  List<LatLng> get _activeRoutePoints {
+    if (!_navigating) return const [];
+    final start = _location.activePoint ?? MapDummy.zones[1].point;
+    final end = _targetZone.point;
+    if (start == end) return const [];
+    return [start, end];
+  }
+
+  void _moveCamera(LatLng target, {double? zoom}) {
+    try {
+      _mapController.move(target, zoom ?? _mapController.camera.zoom);
+    } catch (_) {
+      // Abaikan bila kamera peta belum selesai terpasang
+    }
+  }
+
+  void _focusLibrary() {
+    _moveCamera(MapDummy.libraryCenter, zoom: CampusMap.defaultZoom);
+  }
+
+  void _toggleMapStyle() {
+    setState(() {
+      _mapStyle = _mapStyle == LiveMapStyle.standard
+          ? LiveMapStyle.dark
+          : LiveMapStyle.standard;
+    });
+    _notify(
+      _mapStyle == LiveMapStyle.standard
+          ? 'Tampilan peta: Standar (Terang)'
+          : 'Tampilan peta: Mode Gelap',
+    );
+  }
+
   void _onSearch(String value) {
     final q = value.trim().toLowerCase();
     final floor = q.isEmpty
@@ -66,15 +114,22 @@ class _MapViewState extends State<MapView> {
         : MapDummy.floors.indexWhere(
             (f) => f.zoneName.toLowerCase().contains(q),
           );
-    _mapController.value = Matrix4.identity();
     setState(() {
       _query = value;
       if (floor >= 0) _floorIndex = floor;
     });
+
+    final matched = _searchedZone;
+    if (matched != null) {
+      _moveCamera(matched.point, zoom: 18.2);
+    } else if (q.isEmpty) {
+      _focusLibrary();
+    }
   }
 
-  // Dialog privasi wajib disetujui sebelum lokasi dibagikan
+  // Dialog persetujuan privasi wajib muncul sebelum berbagi lokasi aktif
   Future<bool> _enableSharing() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final agreed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -84,9 +139,10 @@ class _MapViewState extends State<MapView> {
           style: TextStyle(color: Colors.white, fontSize: 17),
         ),
         content: const Text(
-          'Anggota lain dapat melihat zona tempatmu berada di dalam '
-          'perpustakaan. Kamu bisa memilih tampil anonim, dan posisimu '
-          'dihapus begitu berbagi lokasi dimatikan.',
+          'Anggota lain hanya dapat melihat posisimu saat berada di area '
+          'Open Library Telkom University (radius 50m). Jika kamu berada di '
+          'luar radius, posisimu otomatis disembunyikan. Kamu juga bisa '
+          'memilih tampil anonim dan mematikannya kapan saja.',
           style: TextStyle(color: Colors.white70, height: 1.4),
         ),
         actions: [
@@ -103,6 +159,8 @@ class _MapViewState extends State<MapView> {
     );
     if (!mounted || agreed != true) return false;
     _location.startSharing();
+    final point = _location.activePoint;
+    if (point != null) _moveCamera(point, zoom: 18.0);
     return true;
   }
 
@@ -112,10 +170,12 @@ class _MapViewState extends State<MapView> {
       return;
     }
     _location.stopSharing();
+    setState(() => _navigating = false);
     _notify('Berbagi lokasi dimatikan. Posisimu sudah dihapus.');
   }
 
   Future<void> _openCheckIn() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     if (!_location.isSharing && !await _enableSharing()) return;
     if (!mounted) return;
 
@@ -123,9 +183,12 @@ class _MapViewState extends State<MapView> {
       context: context,
       backgroundColor: _cardBg,
       isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          top: 8,
+          bottom: BottomPadding.of(sheetContext, minimum: 12),
+        ),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -159,20 +222,43 @@ class _MapViewState extends State<MapView> {
     );
     if (!mounted || zone == null) return;
     _location.checkIn(zone);
+    _moveCamera(zone.point, zoom: 18.2);
     _notify('Check-in di ${zone.name}');
   }
 
   void _showMyLocation() {
-    _mapController.value = Matrix4.identity();
-    final zone = _location.myZone;
-    _notify(
-      zone == null
-          ? 'Berbagi lokasi masih mati.'
-          : 'Kamu berada di ${zone.name}',
-    );
+    if (_location.isOutsideRadius) {
+      _focusLibrary();
+      _notify('Kamu berada di luar radius 50m, sehingga tidak ditampilkan di peta.');
+      return;
+    }
+    final point = _location.activePoint;
+    if (point == null) {
+      _focusLibrary();
+      _notify('Berbagi lokasi masih mati. Menampilkan Oplib Tel-U.');
+      return;
+    }
+    _moveCamera(point, zoom: 18.6);
+    _notify('Kamu berada di ${_location.myZone!.name}');
   }
 
-  // Semua tab nav kembali ke halaman utama (MainView) pada tab yang dipilih
+  void _toggleNavigation() {
+    setState(() => _navigating = !_navigating);
+    if (_navigating) {
+      _moveCamera(_targetZone.point, zoom: 18.0);
+      _notify('Menampilkan rute ke ${_targetZone.name}');
+    } else {
+      _notify('Navigasi rute dihentikan.');
+    }
+  }
+
+  void _focusPerson(MapPerson person) {
+    final zone = MapDummy.zoneByName(person.zone);
+    if (zone == null) return;
+    _moveCamera(zone.point, zoom: 18.4);
+    _notify('${person.name} · ${person.zone}');
+  }
+
   void _onNavSelected(int index) {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => MainView(initialIndex: index)),
@@ -189,20 +275,26 @@ class _MapViewState extends State<MapView> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _bg,
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildNavigateBar(),
-          UserBottomNav(selectedIndex: 0, onSelected: _onNavSelected),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
+    return PrimaryScrollController(
+      controller: _scrollController,
+      child: Scaffold(
+        backgroundColor: _bg,
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildNavigateBar(),
+            UserBottomNav(selectedIndex: 0, onSelected: _onNavSelected),
+          ],
+        ),
+        body: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                MediaQuery.paddingOf(context).top + 12,
+                16,
+                12,
+              ),
               child: _buildHeader(),
             ),
             const Divider(color: _cardBorder, height: 1),
@@ -212,38 +304,50 @@ class _MapViewState extends State<MapView> {
                 builder: (context, _) {
                   final people = _location.visiblePeople(_query);
 
-                  return SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(
-                      parent: AlwaysScrollableScrollPhysics(),
-                    ),
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildTitleRow(),
-                        const SizedBox(height: 10),
-                        _buildSearchBar(),
-                        const SizedBox(height: 14),
-                        _buildPrivacyCard(),
-                        const SizedBox(height: 14),
-                        _buildFloorTabs(),
-                        const SizedBox(height: 12),
-                        _buildFilterRow(),
-                        const SizedBox(height: 12),
-                        CampusMap(
-                          people: people,
-                          userZone: _location.myZone,
-                          userLabel: _location.isAnonymous
-                              ? 'Anda (Anonim)'
-                              : 'Lokasi Anda',
-                          highlightZone: _searchedZone,
-                          controller: _mapController,
-                        ),
-                        const SizedBox(height: 16),
-                        _buildZoneCard(),
-                        const SizedBox(height: 22),
-                        _buildPeopleSection(people),
-                      ],
+                  return Scrollbar(
+                    controller: _scrollController,
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      physics: const BouncingScrollPhysics(
+                        parent: AlwaysScrollableScrollPhysics(),
+                      ),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildTitleRow(),
+                          const SizedBox(height: 10),
+                          _buildSearchBar(),
+                          const SizedBox(height: 14),
+                          _buildPrivacyCard(),
+                          const SizedBox(height: 14),
+                          _buildFloorTabs(),
+                          const SizedBox(height: 12),
+                          _buildFilterRow(),
+                          const SizedBox(height: 12),
+                          CampusMap(
+                            people: people,
+                            userPoint: _location.activePoint,
+                            userZone: _location.myZone,
+                            userLabel: _location.isAnonymous
+                                ? 'Anda (Anonim)'
+                                : 'Lokasi Anda',
+                            gpsStatusLabel: _location.statusChipLabel,
+                            highlightZone: _searchedZone,
+                            routePoints: _activeRoutePoints,
+                            mapStyle: _mapStyle,
+                            controller: _mapController,
+                            onFocusLibrary: _focusLibrary,
+                          ),
+                          const SizedBox(height: 16),
+                          _buildZoneCard(),
+                          const SizedBox(height: 22),
+                          _buildPeopleSection(people),
+                          const BottomPadding(minimum: 20),
+                        ],
+                      ),
                     ),
                   );
                 },
@@ -255,7 +359,6 @@ class _MapViewState extends State<MapView> {
     );
   }
 
-  // Sakelar berbagi lokasi beserta pilihan tampil dan check-in
   Widget _buildPrivacyCard() {
     final sharing = _location.isSharing;
 
@@ -285,9 +388,11 @@ class _MapViewState extends State<MapView> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      sharing
-                          ? 'Aktif di ${_location.myZone!.name}'
-                          : 'Mati. Posisimu tidak terlihat.',
+                      !sharing
+                          ? 'Mati. Posisimu tidak terlihat.'
+                          : _location.isOutsideRadius
+                              ? 'Di luar radius 50m. Posisimu disembunyikan dari peta.'
+                              : 'Aktif di ${_location.myZone!.name}',
                       style: const TextStyle(color: _textGrey, fontSize: 12),
                     ),
                   ],
@@ -383,8 +488,14 @@ class _MapViewState extends State<MapView> {
     );
   }
 
-  // Header: avatar pengguna, nama, ID kartu, dan notifikasi
   Widget _buildHeader() {
+    CatalogViewModel? catalogVm;
+    try {
+      catalogVm = context.watch<CatalogViewModel>();
+    } catch (_) {
+      catalogVm = null;
+    }
+
     return Row(
       children: [
         Container(
@@ -410,7 +521,9 @@ class _MapViewState extends State<MapView> {
             children: [
               Text(
                 'Hi, ${MemberCard.firstName}!',
-                style: TextStyle(
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
                   color: Colors.white,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -420,44 +533,57 @@ class _MapViewState extends State<MapView> {
               const SizedBox(height: 2),
               Text(
                 MemberCard.headerLabel,
-                style: TextStyle(color: _textGrey, fontSize: 12),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: _textGrey, fontSize: 12),
               ),
             ],
           ),
         ),
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            IconButton(
-              tooltip: 'Notifikasi',
-              onPressed: () =>
-                  Navigator.of(context).pushNamed(AppRoutes.notifications),
-              icon: const Icon(
-                Icons.notifications_none_rounded,
-                color: _cyan,
-                size: 26,
-              ),
-              splashRadius: 22,
-            ),
-            Positioned(
-              top: 10,
-              right: 12,
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFF3B30),
-                  shape: BoxShape.circle,
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            FriendDummy.changes,
+            NotificationsView.readIds,
+          ]),
+          builder: (context, _) {
+            final hasUnread = catalogVm != null
+                ? NotificationsView.unreadCount(catalogVm) > 0
+                : FriendDummy.requests.isNotEmpty;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                IconButton(
+                  tooltip: 'Notifikasi',
+                  onPressed: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.notifications),
+                  icon: const Icon(
+                    Icons.notifications_none_rounded,
+                    color: _cyan,
+                    size: 26,
+                  ),
+                  splashRadius: 22,
                 ),
-              ),
-            ),
-          ],
+                if (hasUnread)
+                  Positioned(
+                    top: 10,
+                    right: 12,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFF3B30),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ],
     );
   }
 
-  // Baris judul: tombol kembali, judul, layer, dan lokasi saya
   Widget _buildTitleRow() {
     return Row(
       children: [
@@ -471,24 +597,43 @@ class _MapViewState extends State<MapView> {
         ),
         const SizedBox(width: 4),
         const Expanded(
-          child: Text(
-            'Peta Interaktif Kampus',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                MapDummy.libraryName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                MapDummy.libraryAddress,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: _textGrey, fontSize: 11.5),
+              ),
+            ],
           ),
         ),
         IconButton(
-          icon: const Icon(Icons.layers_outlined, color: Colors.white, size: 22),
+          tooltip: 'Ganti gaya peta',
+          icon: Icon(
+            _mapStyle == LiveMapStyle.standard
+                ? Icons.layers_outlined
+                : Icons.layers_rounded,
+            color: _mapStyle == LiveMapStyle.dark ? _cyan : Colors.white,
+            size: 22,
+          ),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-          onPressed: () => _notify('Lapisan peta'),
+          onPressed: _toggleMapStyle,
         ),
         IconButton(
+          tooltip: 'Lokasi saya',
           icon: const Icon(
             Icons.my_location_outlined,
             color: Colors.white,
@@ -518,9 +663,12 @@ class _MapViewState extends State<MapView> {
             child: TextField(
               controller: _search,
               onChanged: _onSearch,
-              style: TextStyle(color: Color(0xFF0B132B), fontSize: 14),
+              keyboardType: TextInputType.text,
+              textInputAction: TextInputAction.search,
+              autocorrect: false,
+              style: const TextStyle(color: Color(0xFF0B132B), fontSize: 14),
               cursorColor: _cyan,
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 hintText: 'Cari zona, rak buku, atau teman...',
                 hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
                 border: InputBorder.none,
@@ -533,19 +681,22 @@ class _MapViewState extends State<MapView> {
             ),
           ),
           if (_query.isNotEmpty)
-            InkWell(
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: () {
                 _search.clear();
                 _onSearch('');
               },
-              child: const Icon(Icons.close, color: Color(0xFF94A3B8), size: 20),
+              child: const Padding(
+                padding: EdgeInsets.all(4),
+                child: Icon(Icons.close, color: Color(0xFF94A3B8), size: 20),
+              ),
             ),
         ],
       ),
     );
   }
 
-  // Tab lantai yang bisa digeser horizontal
   Widget _buildFloorTabs() {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -565,7 +716,11 @@ class _MapViewState extends State<MapView> {
     final selected = index == _floorIndex;
 
     return InkWell(
-      onTap: () => setState(() => _floorIndex = index),
+      onTap: () {
+        setState(() => _floorIndex = index);
+        final zone = MapDummy.zoneByName(MapDummy.floors[index].zoneName);
+        if (zone != null) _moveCamera(zone.point, zoom: 18.0);
+      },
       borderRadius: BorderRadius.circular(20),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -588,7 +743,6 @@ class _MapViewState extends State<MapView> {
     );
   }
 
-  // Kartu informasi zona yang dipilih
   Widget _buildZoneCard() {
     final floor = _floor;
 
@@ -690,7 +844,6 @@ class _MapViewState extends State<MapView> {
     );
   }
 
-  // Daftar anggota yang berbagi lokasi, dengan foto profil bulat
   Widget _buildPeopleSection(List<MapPerson> people) {
     final friendsOnly = _location.filter == VisibilityFilter.friends;
     final title = friendsOnly ? 'Teman' : 'Anggota';
@@ -713,7 +866,6 @@ class _MapViewState extends State<MapView> {
               ),
             ),
             TextButton.icon(
-              // Tab ke-3 pada FriendsView adalah "Tambah"
               onPressed: () => Navigator.of(
                 context,
               ).pushNamed(AppRoutes.friends, arguments: 2),
@@ -749,40 +901,43 @@ class _MapViewState extends State<MapView> {
   Widget _buildPersonItem(MapPerson person) {
     return Tooltip(
       message: '${person.name} · ${person.zone}',
-      child: SizedBox(
-        width: 72,
-        child: Column(
-          children: [
-            FriendAvatar(
-              friend: MapFriend(
-                name: person.name,
-                location: person.zone,
-                avatarAsset: person.avatarAsset,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _focusPerson(person),
+        child: SizedBox(
+          width: 72,
+          child: Column(
+            children: [
+              FriendAvatar(
+                friend: MapFriend(
+                  name: person.name,
+                  location: person.zone,
+                  avatarAsset: person.avatarAsset,
+                ),
+                size: 56,
+                showOnline: true,
               ),
-              size: 56,
-              showOnline: true,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              person.shortName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 12),
-            ),
-            Text(
-              person.shortZone,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: _textGrey, fontSize: 11),
-            ),
-          ],
+              const SizedBox(height: 8),
+              Text(
+                person.shortName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
+              Text(
+                person.shortZone,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _textGrey, fontSize: 11),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  // Tombol navigasi rute di atas bottom nav
   Widget _buildNavigateBar() {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
@@ -796,19 +951,29 @@ class _MapViewState extends State<MapView> {
             child: SizedBox(
               height: 48,
               child: ElevatedButton.icon(
-                onPressed: () => _notify('Mulai navigasi rute'),
+                onPressed: _toggleNavigation,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _cyan,
-                  foregroundColor: const Color(0xFF0B132B),
+                  backgroundColor: _navigating ? const Color(0xFF1E2D4A) : _cyan,
+                  foregroundColor: _navigating
+                      ? Colors.white
+                      : const Color(0xFF0B132B),
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                icon: const Icon(Icons.directions_walk_rounded, size: 20),
-                label: const Text(
-                  'Mulai Navigasi Rute',
-                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+                icon: Icon(
+                  _navigating
+                      ? Icons.close_rounded
+                      : Icons.directions_walk_rounded,
+                  size: 20,
+                ),
+                label: Text(
+                  _navigating ? 'Hentikan Navigasi' : 'Mulai Navigasi Rute',
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),

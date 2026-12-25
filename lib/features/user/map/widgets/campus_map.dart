@@ -1,24 +1,46 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
 import 'package:library_mobile/features/user/map/widgets/friend_avatar.dart';
 
-// Tampilan peta kampus (ilustrasi dummy) beserta lokasi pengguna dan anggota lain
+enum LiveMapStyle { standard, dark }
+
+// Peta live interaktif berbasis OpenStreetMap berpusat di Open Library Telkom University
 class CampusMap extends StatefulWidget {
   final List<MapPerson> people;
-  final MapZone? userZone; // null = berbagi lokasi mati
+  final LatLng? userPoint;
+  final MapZone? userZone;
   final String userLabel;
+  final String gpsStatusLabel;
   final MapZone? highlightZone;
-  final TransformationController controller;
+  final List<LatLng> routePoints;
+  final LiveMapStyle mapStyle;
+  final MapController controller;
+  final VoidCallback? onFocusLibrary;
 
   const CampusMap({
     super.key,
     required this.people,
+    required this.userPoint,
     required this.userZone,
     required this.userLabel,
+    required this.gpsStatusLabel,
     required this.controller,
     this.highlightZone,
+    this.routePoints = const [],
+    this.mapStyle = LiveMapStyle.standard,
+    this.onFocusLibrary,
   });
+
+  // Nonaktifkan pemuatan tile jaringan saat widget test agar tidak gagal karena blokir HTTP test
+  @visibleForTesting
+  static bool debugDisableTiles = false;
+
+  static const double defaultZoom = 18.2;
+  static const double minZoom = 15.0;
+  static const double maxZoom = 19.5;
 
   @override
   State<CampusMap> createState() => _CampusMapState();
@@ -27,25 +49,10 @@ class CampusMap extends StatefulWidget {
 class _CampusMapState extends State<CampusMap>
     with SingleTickerProviderStateMixin {
   static const Color _cyan = Color(0xFF00A8E8);
+  static const Color _green = Color(0xFF10B981);
   static const Color _chipBg = Color(0xE60B132B);
   static const Color _border = Color(0xFF1E2D4A);
-  static const double _height = 320;
-  static const double _minScale = 1;
-  static const double _maxScale = 2.5;
-
-  // Perbesar/perkecil dengan titik tengah peta tetap di tempat
-  void _zoom(double factor, Size size) {
-    final matrix = widget.controller.value;
-    final oldScale = matrix.getMaxScaleOnAxis();
-    final scale = (oldScale * factor).clamp(_minScale, _maxScale);
-    final center = size.center(Offset.zero);
-    final focus = widget.controller.toScene(center);
-    final dx = (center.dx - focus.dx * scale).clamp(size.width * (1 - scale), 0.0);
-    final dy = (center.dy - focus.dy * scale).clamp(size.height * (1 - scale), 0.0);
-
-    widget.controller.value = Matrix4.diagonal3Values(scale, scale, 1)
-      ..setTranslationRaw(dx, dy, 0);
-  }
+  static const double _height = 360;
 
   late final AnimationController _pulse;
 
@@ -64,126 +71,314 @@ class _CampusMapState extends State<CampusMap>
     super.dispose();
   }
 
+  void _zoomBy(double delta) {
+    final camera = widget.controller.camera;
+    final nextZoom = (camera.zoom + delta).clamp(
+      CampusMap.minZoom,
+      CampusMap.maxZoom,
+    );
+    widget.controller.move(camera.center, nextZoom);
+  }
+
+  String get _tileUrl {
+    switch (widget.mapStyle) {
+      case LiveMapStyle.standard:
+        return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+      case LiveMapStyle.dark:
+        return 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDark = widget.mapStyle == LiveMapStyle.dark;
+    final userPoint = widget.userPoint;
+    final highlight = widget.highlightZone;
+
     return Container(
       height: _height,
       decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0E1726) : const Color(0xFFE8EEF5),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: _border),
       ),
       clipBehavior: Clip.antiAlias,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final w = constraints.maxWidth;
-          final h = constraints.maxHeight;
-          final user = widget.userZone;
-          final highlight = widget.highlightZone;
-
-          return Stack(
-            children: [
-              // Isi peta yang bisa digeser dan diperbesar
-              Positioned.fill(
-                child: InteractiveViewer(
-                  transformationController: widget.controller,
-                  minScale: _minScale,
-                  maxScale: _maxScale,
-                  child: SizedBox(
-                    width: w,
-                    height: h,
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: CustomPaint(
-                            painter: _MapPainter(
-                              user: user == null ? null : Offset(user.x, user.y),
-                            ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: FlutterMap(
+              mapController: widget.controller,
+              options: const MapOptions(
+                initialCenter: MapDummy.libraryCenter,
+                initialZoom: CampusMap.defaultZoom,
+                minZoom: CampusMap.minZoom,
+                maxZoom: CampusMap.maxZoom,
+                interactionOptions: InteractionOptions(
+                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                ),
+              ),
+              children: [
+                if (!CampusMap.debugDisableTiles)
+                  TileLayer(
+                    urlTemplate: _tileUrl,
+                    userAgentPackageName: 'com.tubes.library_mobile',
+                    maxNativeZoom: 19,
+                  ),
+                // Area radius geofence Open Library Telkom University (50 meter)
+                CircleLayer(
+                  circles: [
+                    CircleMarker(
+                      point: MapDummy.libraryCenter,
+                      radius: MapDummy.libraryRadiusMeters,
+                      useRadiusInMeter: true,
+                      color: _cyan.withValues(alpha: isDark ? 0.12 : 0.10),
+                      borderColor: _cyan.withValues(alpha: 0.7),
+                      borderStrokeWidth: 2,
+                    ),
+                  ],
+                ),
+                if (widget.routePoints.length >= 2)
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: widget.routePoints,
+                        color: const Color(0xFF0284C7),
+                        strokeWidth: 4.5,
+                        borderColor: Colors.white,
+                        borderStrokeWidth: 1.5,
+                      ),
+                    ],
+                  ),
+                MarkerLayer(
+                  markers: [
+                    _buildLibraryMarker(),
+                    if (highlight != null) _buildHighlightMarker(highlight),
+                    ..._buildPersonMarkers(),
+                    if (userPoint != null) _buildUserMarker(userPoint),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          // Label lokasi perpustakaan di pojok kiri atas
+          Positioned(
+            top: 12,
+            left: 12,
+            right: 60,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onFocusLibrary,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _chipBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _border),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.local_library_rounded,
+                        color: _cyan,
+                        size: 14,
+                      ),
+                      SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Gedung Manterawu · Radius 50m',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        _zoneLabel('Zona Belajar', w * 0.24, h * 0.67),
-                        _zoneLabel('Rak Buku', w * 0.74, h * 0.50),
-                        _zoneLabel('Lobi Utama', w * 0.82, h * 0.89),
-                        if (highlight != null) _highlightRing(highlight, w, h),
-                        if (user != null) _buildUserMarker(user, w, h),
-                        ..._buildPins(w, h),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              // Kompas dan label 3D
-              Positioned(top: 12, right: 12, child: _roundIcon(Icons.explore_outlined)),
-              Positioned(top: 54, right: 12, child: _chip3d()),
-              // Kontrol zoom
-              Positioned(bottom: 12, right: 12, child: _zoomControl(Size(w, h))),
-              // Status BLE Beacon
-              Positioned(bottom: 12, left: 12, child: _beaconChip()),
-            ],
-          );
-        },
+            ),
+          ),
+          // Tombol fokus ke gedung perpustakaan
+          Positioned(
+            top: 12,
+            right: 12,
+            child: Tooltip(
+              message: 'Fokus ke Perpustakaan',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onFocusLibrary,
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: _chipBg,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: _border),
+                  ),
+                  child: const Icon(
+                    Icons.explore_outlined,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // Kontrol perbesar / perkecil
+          Positioned(bottom: 12, right: 12, child: _buildZoomControl()),
+          // Status GPS & radius perpustakaan
+          Positioned(bottom: 12, left: 12, right: 64, child: _buildStatusChip()),
+        ],
       ),
     );
   }
 
-  Widget _zoneLabel(String text, double x, double y) {
-    return Positioned(
-      left: x - 45,
-      top: y,
-      width: 90,
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.55),
-          fontSize: 9.5,
-          fontWeight: FontWeight.w500,
+  Marker _buildLibraryMarker() {
+    return Marker(
+      point: MapDummy.libraryCenter,
+      width: 148,
+      height: 54,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F172A),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: _cyan, width: 1.2),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.3),
+                  blurRadius: 6,
+                ),
+              ],
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.apartment_rounded, color: _cyan, size: 12),
+                SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    'Oplib Tel-U',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 2),
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: _cyan,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Marker _buildHighlightMarker(MapZone zone) {
+    return Marker(
+      point: zone.point,
+      width: 72,
+      height: 72,
+      child: Container(
+        key: const ValueKey('zone-highlight'),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: _cyan.withValues(alpha: 0.18),
+          border: Border.all(color: _cyan, width: 2.2),
         ),
       ),
     );
   }
 
-  List<Widget> _buildPins(double w, double h) {
-    // Zona yang sudah terisi digeser ke samping agar pin tidak bertumpuk
+  List<Marker> _buildPersonMarkers() {
+    // Geser sedikit koordinat jika beberapa anggota berada di zona yang sama
     final used = <String, int>{
       if (widget.userZone != null) widget.userZone!.name: 1,
     };
-    final pins = <Widget>[];
+    final markers = <Marker>[];
 
     for (final person in widget.people) {
       final zone = MapDummy.zoneByName(person.zone);
-      if (zone == null) continue;
+      if (zone == null || !MapDummy.isWithinLibraryRadius(zone.point)) continue;
       final index = used.update(zone.name, (v) => v + 1, ifAbsent: () => 1) - 1;
-      final direction = zone.x > 0.5 ? -1 : 1;
+      final lngOffset = index * 0.00010 * (index.isEven ? 1 : -1);
+      final latOffset = (index ~/ 2) * 0.00007;
+      final point = LatLng(
+        zone.latitude + latOffset,
+        zone.longitude + lngOffset,
+      );
 
-      pins.add(
-        Positioned(
-          left: w * zone.x - 40 + direction * 64 * index,
-          top: h * zone.y - 20,
-          width: 80,
+      markers.add(
+        Marker(
+          point: point,
+          width: 96,
+          height: 68,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              FriendAvatar(
-                friend: MapFriend(
-                  name: person.name,
-                  location: person.zone,
-                  avatarAsset: person.avatarAsset,
-                ),
-                size: 36,
-                borderWidth: 1.5,
-              ),
-              const SizedBox(height: 4),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      blurRadius: 6,
+                    ),
+                  ],
+                ),
+                child: FriendAvatar(
+                  friend: MapFriend(
+                    name: person.name,
+                    location: person.zone,
+                    avatarAsset: person.avatarAsset,
+                  ),
+                  size: 38,
+                  showOnline: true,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
                   color: _chipBg,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: person.isFriend
+                        ? _cyan.withValues(alpha: 0.65)
+                        : _border,
+                  ),
                 ),
                 child: Text(
                   person.shortName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 10.5,
+                    fontSize: 10,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -193,101 +388,73 @@ class _CampusMapState extends State<CampusMap>
         ),
       );
     }
-    return pins;
+
+    return markers;
   }
 
-  // Penanda zona hasil pencarian
-  Widget _highlightRing(MapZone zone, double w, double h) {
-    return Positioned(
-      left: w * zone.x - 32,
-      top: h * zone.y - 32,
-      width: 64,
-      height: 64,
-      child: DecoratedBox(
-        key: const ValueKey('zone-highlight'),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFFF59E0B), width: 2),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUserMarker(MapZone zone, double w, double h) {
-    return Positioned(
-      left: w * zone.x - 45,
-      top: h * zone.y - 45,
-      width: 90,
-      height: 90,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
+  Marker _buildUserMarker(LatLng point) {
+    return Marker(
+      point: point,
+      width: 120,
+      height: 76,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          AnimatedBuilder(
-            animation: _pulse,
-            builder: (_, _) {
-              final t = _pulse.value;
-              return Container(
-                width: 28 + 62 * t,
-                height: 28 + 62 * t,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _cyan.withValues(alpha: 0.28 * (1 - t)),
-                ),
-              );
-            },
-          ),
           Container(
-            width: 46,
-            height: 46,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  _cyan.withValues(alpha: 0.45),
-                  _cyan.withValues(alpha: 0),
-                ],
-              ),
-            ),
-          ),
-          Container(
-            width: 14,
-            height: 14,
-            decoration: BoxDecoration(
-              color: _cyan,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 2),
+              color: const Color(0xFF0284C7),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white, width: 1.2),
               boxShadow: [
                 BoxShadow(
-                  color: _cyan.withValues(alpha: 0.8),
-                  blurRadius: 10,
+                  color: _cyan.withValues(alpha: 0.45),
+                  blurRadius: 8,
                 ),
               ],
             ),
-          ),
-          Positioned(
-            top: -22,
-            left: -30,
-            right: -30,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: _chipBg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _cyan.withValues(alpha: 0.45)),
-                ),
-                child: Text(
-                  widget.userLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+            child: Text(
+              widget.userLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
               ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          SizedBox(
+            width: 38,
+            height: 38,
+            child: AnimatedBuilder(
+              animation: _pulse,
+              builder: (context, _) {
+                final t = _pulse.value;
+                return Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: 14 + 24 * t,
+                      height: 14 + 24 * t,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _cyan.withValues(alpha: (1 - t) * 0.42),
+                      ),
+                    ),
+                    Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFF0284C7),
+                        border: Border.all(color: Colors.white, width: 2.5),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],
@@ -295,53 +462,20 @@ class _CampusMapState extends State<CampusMap>
     );
   }
 
-  Widget _roundIcon(IconData icon) {
+  Widget _buildZoomControl() {
     return Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(
-        color: _chipBg,
-        shape: BoxShape.circle,
-        border: Border.all(color: _border),
-      ),
-      child: Icon(icon, color: Colors.white, size: 18),
-    );
-  }
-
-  Widget _chip3d() {
-    return Container(
-      width: 34,
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      width: 36,
       decoration: BoxDecoration(
         color: _chipBg,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: _border),
       ),
-      child: const Text(
-        '3D',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: 11.5,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
-
-  Widget _zoomControl(Size size) {
-    return Material(
-      color: _chipBg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(17),
-        side: const BorderSide(color: _border),
-      ),
-      clipBehavior: Clip.antiAlias,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _zoomButton(Icons.add, 'Perbesar', () => _zoom(1.3, size)),
-          _zoomButton(Icons.remove, 'Perkecil', () => _zoom(1 / 1.3, size)),
+          _zoomButton(Icons.add, 'Perbesar', () => _zoomBy(0.8)),
+          const Divider(color: _border, height: 1, thickness: 1),
+          _zoomButton(Icons.remove, 'Perkecil', () => _zoomBy(-0.8)),
         ],
       ),
     );
@@ -350,10 +484,11 @@ class _CampusMapState extends State<CampusMap>
   Widget _zoomButton(IconData icon, String tooltip, VoidCallback onTap) {
     return Tooltip(
       message: tooltip,
-      child: InkWell(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
-          width: 34,
+          width: 36,
           height: 34,
           child: Icon(icon, color: Colors.white, size: 18),
         ),
@@ -361,158 +496,43 @@ class _CampusMapState extends State<CampusMap>
     );
   }
 
-  Widget _beaconChip() {
-    final active = widget.userZone != null;
+  Widget _buildStatusChip() {
+    final active = widget.userPoint != null;
+    final dotColor = active ? _green : const Color(0xFF8E9BAE);
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: _chipBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.bluetooth,
-            color: active ? _cyan : const Color(0xFF8E9BAE),
-            size: 15,
-          ),
-          const SizedBox(width: 6),
-          Text(
-            active ? 'BLE Beacon Aktif' : 'BLE Beacon Nonaktif',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
+    return Align(
+      alignment: Alignment.bottomLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: _chipBg,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
             ),
-          ),
-        ],
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                widget.gpsStatusLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
-}
-
-// Ilustrasi peta isometrik sederhana: grid, jalan, gedung, dan rute
-class _MapPainter extends CustomPainter {
-  final Offset? user;
-
-  const _MapPainter({required this.user});
-
-  // (pecahan x, pecahan y, lebar, tinggi) diurutkan dari belakang ke depan
-  static const List<(double, double, double, double)> _buildings = [
-    (0.30, 0.16, 90, 26),
-    (0.64, 0.12, 80, 20),
-    (0.10, 0.30, 70, 16),
-    (0.86, 0.26, 70, 14),
-    (0.20, 0.52, 80, 18),
-    (0.78, 0.58, 90, 22),
-    (0.10, 0.86, 70, 12),
-    (0.55, 0.88, 100, 14),
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final rect = Offset.zero & size;
-
-    // Latar
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF111B2E), Color(0xFF0A1220)],
-        ).createShader(rect),
-    );
-
-    // Garis grid isometrik
-    final grid = Paint()
-      ..color = const Color(0xFF1B2940).withValues(alpha: 0.6)
-      ..strokeWidth = 0.8;
-    for (double y = -w * 0.5; y < h + 40; y += 44) {
-      canvas.drawLine(Offset(0, y), Offset(w, y + w * 0.5), grid);
-    }
-    for (double y = 0; y < h + w * 0.5; y += 44) {
-      canvas.drawLine(Offset(0, y), Offset(w, y - w * 0.5), grid);
-    }
-
-    // Jalan
-    final road = Paint()
-      ..color = const Color(0xFF0C1526)
-      ..strokeWidth = 22
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(0, h * 0.74), Offset(w, h * 0.74 - w * 0.5), road);
-    canvas.drawLine(Offset(0, h * 0.10), Offset(w, h * 0.10 + w * 0.5), road);
-
-    // Gedung
-    for (final b in _buildings) {
-      _drawBox(canvas, Offset(w * b.$1, h * b.$2), b.$3, b.$4);
-    }
-
-    // Rute putus-putus dari lokasi pengguna
-    final spot = user;
-    if (spot == null) return;
-    final from = Offset(w * spot.dx, h * spot.dy);
-    final to = Offset(w * 0.80, h * 0.84);
-    final routePaint = Paint()
-      ..color = const Color(0xFF00A8E8).withValues(alpha: 0.65)
-      ..strokeWidth = 1.6
-      ..style = PaintingStyle.stroke;
-    final path = Path()
-      ..moveTo(from.dx, from.dy)
-      ..lineTo(to.dx, to.dy);
-    for (final metric in path.computeMetrics()) {
-      double d = 0;
-      while (d < metric.length) {
-        canvas.drawPath(metric.extractPath(d, d + 6), routePaint);
-        d += 11;
-      }
-    }
-  }
-
-  void _drawBox(Canvas canvas, Offset base, double width, double height) {
-    final a = width / 2;
-    final b = a / 2;
-    final cx = base.dx;
-    final cy = base.dy;
-
-    final top = Path()
-      ..moveTo(cx, cy - height - b)
-      ..lineTo(cx + a, cy - height)
-      ..lineTo(cx, cy - height + b)
-      ..lineTo(cx - a, cy - height)
-      ..close();
-    final left = Path()
-      ..moveTo(cx - a, cy - height)
-      ..lineTo(cx, cy - height + b)
-      ..lineTo(cx, cy + b)
-      ..lineTo(cx - a, cy)
-      ..close();
-    final right = Path()
-      ..moveTo(cx, cy - height + b)
-      ..lineTo(cx + a, cy - height)
-      ..lineTo(cx + a, cy)
-      ..lineTo(cx, cy + b)
-      ..close();
-
-    final outline = Paint()
-      ..color = const Color(0xFF26354F)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8;
-
-    canvas.drawPath(left, Paint()..color = const Color(0xFF141F34));
-    canvas.drawPath(right, Paint()..color = const Color(0xFF0F1829));
-    canvas.drawPath(top, Paint()..color = const Color(0xFF1C2842));
-    canvas.drawPath(left, outline);
-    canvas.drawPath(right, outline);
-    canvas.drawPath(top, outline);
-  }
-
-  @override
-  bool shouldRepaint(covariant _MapPainter oldDelegate) =>
-      oldDelegate.user != user;
 }

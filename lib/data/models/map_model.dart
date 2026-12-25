@@ -1,3 +1,4 @@
+import 'package:latlong2/latlong.dart';
 
 class MapFloor {
   final String tabLabel;
@@ -15,7 +16,6 @@ class MapFloor {
   });
 }
 
-
 class MapFriend {
   final String name;
   final String location;
@@ -28,16 +28,21 @@ class MapFriend {
   });
 }
 
-// Zona perpustakaan beserta posisinya di peta (pecahan lebar x dan tinggi y)
+// Zona di area Open Library Telkom University beserta koordinat GPS-nya
 class MapZone {
   final String name;
-  final double x;
-  final double y;
+  final double latitude;
+  final double longitude;
 
-  const MapZone({required this.name, required this.x, required this.y});
+  const MapZone({
+    required this.name,
+    required this.latitude,
+    required this.longitude,
+  });
+
+  LatLng get point => LatLng(latitude, longitude);
 }
 
-// Anggota yang tampil di peta
 class MapPerson {
   final String name;
   final String zone;
@@ -51,7 +56,6 @@ class MapPerson {
     required this.isFriend,
   });
 
-  // Label pendek untuk pin dan daftar
   String get shortName => name.split(' ').first;
   String get shortZone => zone.split(' · ').first;
 }

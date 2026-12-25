@@ -38,6 +38,9 @@ dependencies:
   provider: ^6.1.6
   shared_preferences: ^2.5.3
   qr_flutter: ^4.1.0
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
+  geolocator: ^14.2.0
 
 dev_dependencies:
   flutter_test:
