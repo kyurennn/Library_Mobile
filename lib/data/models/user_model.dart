@@ -1,4 +1,3 @@
-// Model akun pengguna yang sesuai dengan respons toUserView() di backend NestJS
 class UserModel {
   final int id;
   final String username;

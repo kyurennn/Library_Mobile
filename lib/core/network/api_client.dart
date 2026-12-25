@@ -3,11 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:library_mobile/core/constants/api_endpoints.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 
-// HTTP client tunggal untuk berkomunikasi dengan backend NestJS (Neon Lib-web)
+// HTTP client utama untuk request ke backend
 class ApiClient {
   ApiClient({http.Client? client, AuthSession? session})
       : _client = client ?? http.Client(),
@@ -15,7 +14,7 @@ class ApiClient {
 
   static final ApiClient instance = ApiClient();
 
-  // Timeout cukup longgar karena server Render free tier butuh cold start ~30 detik
+  // Timeout dibuat agak longgar karena server Render free tier kadang cold start ~30 detik
   static const Duration _timeout = Duration(seconds: 90);
 
   final http.Client _client;
@@ -48,8 +47,7 @@ class ApiClient {
     return base.replace(queryParameters: {...base.queryParameters, ...clean});
   }
 
-  // Permintaan yang butuh autentikasi ditolak bila belum ada sesi login,
-  // sehingga UI dapat mengarahkan pengguna ke halaman login.
+  // Tolak request berautentikasi jika belum login agar UI mengarahkan balik ke halaman login
   void _requireSession() {
     if (!_session.isAuthenticated) {
       throw const ApiException(
@@ -88,8 +86,7 @@ class ApiClient {
     );
   }
 
-  // expireOn401 = false untuk endpoint yang membalas 401 karena input salah
-  // (mis. password lama salah) agar pengguna tidak ikut dikeluarkan.
+  // Pakai expireOn401: false jika 401 berasal dari salah input (mis. ganti sandi), supaya sesi tidak ikut keluar
   Future<dynamic> patch(
     String url, {
     Map<String, dynamic>? body,

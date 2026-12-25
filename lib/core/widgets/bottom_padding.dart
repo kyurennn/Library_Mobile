@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-// Padding bawah adaptif untuk halaman yang bisa di-scroll (menggantikan SafeArea di list)
+// Jarak bawah agar ujung list tidak tertutup bar navigasi sistem
 class BottomPadding extends StatelessWidget {
   const BottomPadding({super.key, this.minimum = 16});
 

@@ -5,7 +5,7 @@ import 'package:library_mobile/data/models/loan_model.dart';
 import 'package:library_mobile/data/services/book_service.dart';
 import 'package:library_mobile/data/services/loan_service.dart';
 
-// Snapshot hasil pemuatan data katalog + kategori + pinjaman pengguna
+// Gabungan data katalog, kategori, pinjaman, dan reservasi dalam satu muatan
 class LibrarySnapshot {
   final List<BookModel> books;
   final List<CategoryModel> categories;
@@ -22,7 +22,6 @@ class LibrarySnapshot {
   });
 }
 
-// Repository tunggal untuk katalog buku dan transaksi peminjaman (sesuai Architecture Best Practices)
 class BookRepository {
   BookRepository({BookService? bookService, LoanService? loanService})
     : _bookService = bookService ?? BookService(),

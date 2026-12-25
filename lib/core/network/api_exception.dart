@@ -1,4 +1,4 @@
-// Exception terstruktur untuk respons error dari REST API NestJS
+// Wrapper error untuk respons gagal dari API
 class ApiException implements Exception {
   final String message;
   final int? statusCode;

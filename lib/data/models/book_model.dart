@@ -1,6 +1,5 @@
 import 'package:library_mobile/data/models/sample_model.dart';
 
-// Model kategori buku sesuai GET /api/categories di backend NestJS
 class CategoryModel {
   final int id;
   final String name;
@@ -15,7 +14,6 @@ class CategoryModel {
   }
 }
 
-// Model buku sesuai respons toBookView() di backend NestJS (Neon Lib-web)
 class BookModel {
   final int id;
   final String title;
@@ -72,7 +70,7 @@ class BookModel {
     return shelf;
   }
 
-  // Peta coverKey dari backend Athenaeum ke asset lokal Flutter (jika coverUrl kosong)
+  // Fallback cover lokal memakai coverKey jika coverUrl dari server kosong
   static const Map<String, String> _localCoverByKey = {
     'LP': 'assets/images/Books/laskarPelangi.jpg',
     'BM': 'assets/images/Books/Book cover Bumi Manusia.png',
@@ -198,7 +196,7 @@ class BookModel {
     );
   }
 
-  // Konversi ke SampleModel agar kompatibel dengan halaman lama yang masih memakai SampleModel
+  // Dipakai halaman lama yang masih menerima SampleModel
   SampleModel toSampleModel() {
     return SampleModel(
       id: id,

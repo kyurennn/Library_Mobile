@@ -1,4 +1,4 @@
-// Helper agar nilai null / kosong / teks "null" tidak pernah tampil mentah di UI
+// Cegah nilai null, string kosong, atau teks "null" tampil mentah di UI
 extension StringX on String? {
   bool get isUsable {
     final value = this?.trim();

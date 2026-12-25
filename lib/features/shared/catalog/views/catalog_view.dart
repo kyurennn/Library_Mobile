@@ -8,7 +8,7 @@ import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_
 import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
 import 'package:provider/provider.dart';
 
-// Halaman Jelajahi & Pencarian Buku (FR-02) terhubung ke Provider & Neon Lib-web
+// Halaman jelajah dan pencarian katalog buku
 class CatalogView extends StatefulWidget {
   final VoidCallback? onBackToHome;
   final String? initialQuery;
@@ -20,7 +20,6 @@ class CatalogView extends StatefulWidget {
 }
 
 class _CatalogViewState extends State<CatalogView> {
-  // Palet warna dark mode konsisten dengan aplikasi
   static const Color _bg = Color(0xFF0B132B);
   static const Color _cardBg = Color(0xFF131D33);
   static const Color _cardBorder = Color(0xFF1E2D4A);
@@ -325,7 +324,7 @@ class _CatalogViewState extends State<CatalogView> {
                       ],
                     ),
                   ),
-                  // Horizontal chip list edge-to-edge (flutter-ui-essentials)
+                  // Chip kategori dibuat penuh tepi ke tepi agar tidak terpotong padding
                   _buildCategoryChips(vm),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
