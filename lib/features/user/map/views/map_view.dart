@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
@@ -111,12 +112,12 @@ class _MapViewState extends State<MapView> {
           ),
         ),
         const SizedBox(width: 12),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Hi, Kane!',
+                'Hi, ${MemberCard.firstName}!',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 18,
@@ -124,9 +125,9 @@ class _MapViewState extends State<MapView> {
                   letterSpacing: 0.2,
                 ),
               ),
-              SizedBox(height: 2),
+              const SizedBox(height: 2),
               Text(
-                'Library Card : #103022400141',
+                MemberCard.headerLabel,
                 style: TextStyle(color: _textGrey, fontSize: 12),
               ),
             ],
