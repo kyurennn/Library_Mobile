@@ -48,4 +48,28 @@ class MapDummy {
       avatarAsset: 'assets/images/profilePic/UY.jpg',
     ),
   ];
+
+  // Nama zona harus sama dengan zona anggota di FriendDummy
+  static const List<MapZone> zones = [
+    MapZone(name: 'Pusat Layanan Sirkulasi', x: 0.62, y: 0.60),
+    MapZone(name: 'Lobi Utama · Lantai 1', x: 0.82, y: 0.72),
+    MapZone(name: 'Rak Sastra · Lantai 1', x: 0.66, y: 0.17),
+    MapZone(name: 'Zona Belajar Mandiri', x: 0.24, y: 0.52),
+    MapZone(name: 'Meja B-12 · Lantai 2', x: 0.38, y: 0.28),
+    MapZone(name: 'Multimedia · Lantai 2', x: 0.86, y: 0.40),
+    MapZone(name: 'Ruang Diskusi · Lantai 2', x: 0.15, y: 0.22),
+  ];
+
+  // Simulasi posisi yang terbaca BLE Beacon saat berbagi lokasi dinyalakan
+  static MapZone get detectedZone => zones[3];
+
+  // Anggota (bukan teman) yang memilih tampil anonim
+  static const Set<String> anonymousMemberIds = {'d3'};
+
+  static MapZone? zoneByName(String name) {
+    for (final zone in zones) {
+      if (zone.name == name) return zone;
+    }
+    return null;
+  }
 }

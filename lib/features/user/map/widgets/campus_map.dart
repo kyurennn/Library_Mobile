@@ -1,12 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
 import 'package:library_mobile/features/user/map/widgets/friend_avatar.dart';
 
-// Tampilan peta kampus (ilustrasi dummy) beserta lokasi pengguna dan teman
+// Tampilan peta kampus (ilustrasi dummy) beserta lokasi pengguna dan anggota lain
 class CampusMap extends StatefulWidget {
-  final List<MapFriend> friends;
+  final List<MapPerson> people;
+  final MapZone? userZone; // null = berbagi lokasi mati
+  final String userLabel;
+  final MapZone? highlightZone;
+  final TransformationController controller;
 
-  const CampusMap({super.key, required this.friends});
+  const CampusMap({
+    super.key,
+    required this.people,
+    required this.userZone,
+    required this.userLabel,
+    required this.controller,
+    this.highlightZone,
+  });
 
   @override
   State<CampusMap> createState() => _CampusMapState();
@@ -18,14 +30,22 @@ class _CampusMapState extends State<CampusMap>
   static const Color _chipBg = Color(0xE60B132B);
   static const Color _border = Color(0xFF1E2D4A);
   static const double _height = 320;
+  static const double _minScale = 1;
+  static const double _maxScale = 2.5;
 
-  // Posisi dummy sebagai pecahan lebar (dx) dan tinggi (dy) peta
-  static const Offset _userSpot = Offset(0.42, 0.66);
-  static const List<Offset> _friendSpots = [
-    Offset(0.40, 0.30),
-    Offset(0.66, 0.16),
-    Offset(0.88, 0.36),
-  ];
+  // Perbesar/perkecil dengan titik tengah peta tetap di tempat
+  void _zoom(double factor, Size size) {
+    final matrix = widget.controller.value;
+    final oldScale = matrix.getMaxScaleOnAxis();
+    final scale = (oldScale * factor).clamp(_minScale, _maxScale);
+    final center = size.center(Offset.zero);
+    final focus = widget.controller.toScene(center);
+    final dx = (center.dx - focus.dx * scale).clamp(size.width * (1 - scale), 0.0);
+    final dy = (center.dy - focus.dy * scale).clamp(size.height * (1 - scale), 0.0);
+
+    widget.controller.value = Matrix4.diagonal3Values(scale, scale, 1)
+      ..setTranslationRaw(dx, dy, 0);
+  }
 
   late final AnimationController _pulse;
 
@@ -57,24 +77,47 @@ class _CampusMapState extends State<CampusMap>
         builder: (context, constraints) {
           final w = constraints.maxWidth;
           final h = constraints.maxHeight;
+          final user = widget.userZone;
+          final highlight = widget.highlightZone;
 
           return Stack(
             children: [
+              // Isi peta yang bisa digeser dan diperbesar
               Positioned.fill(
-                child: CustomPaint(painter: _MapPainter(user: _userSpot)),
+                child: InteractiveViewer(
+                  transformationController: widget.controller,
+                  minScale: _minScale,
+                  maxScale: _maxScale,
+                  child: SizedBox(
+                    width: w,
+                    height: h,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: _MapPainter(
+                              user: user == null ? null : Offset(user.x, user.y),
+                            ),
+                          ),
+                        ),
+                        _zoneLabel('Zona Belajar', w * 0.24, h * 0.67),
+                        _zoneLabel('Rak Buku', w * 0.74, h * 0.50),
+                        _zoneLabel('Lobi Utama', w * 0.82, h * 0.89),
+                        if (highlight != null) _highlightRing(highlight, w, h),
+                        if (user != null) _buildUserMarker(user, w, h),
+                        ..._buildPins(w, h),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              _zoneLabel('Zona Belajar', w * 0.30, h * 0.47),
-              _zoneLabel('Rak Buku', w * 0.74, h * 0.50),
-              _zoneLabel('Lobi Utama', w * 0.86, h * 0.72),
-              ..._buildFriendPins(w, h),
-              _buildUserMarker(w, h),
               // Kompas dan label 3D
               Positioned(top: 12, right: 12, child: _roundIcon(Icons.explore_outlined)),
               Positioned(top: 54, right: 12, child: _chip3d()),
               // Kontrol zoom
-              Positioned(bottom: 12, right: 12, child: _zoomControl()),
-              // Status Ultra-Wideband
-              Positioned(bottom: 12, left: 12, child: _uwbChip()),
+              Positioned(bottom: 12, right: 12, child: _zoomControl(Size(w, h))),
+              // Status BLE Beacon
+              Positioned(bottom: 12, left: 12, child: _beaconChip()),
             ],
           );
         },
@@ -99,22 +142,33 @@ class _CampusMapState extends State<CampusMap>
     );
   }
 
-  List<Widget> _buildFriendPins(double w, double h) {
-    final count = widget.friends.length < _friendSpots.length
-        ? widget.friends.length
-        : _friendSpots.length;
+  List<Widget> _buildPins(double w, double h) {
+    // Zona yang sudah terisi digeser ke samping agar pin tidak bertumpuk
+    final used = <String, int>{
+      if (widget.userZone != null) widget.userZone!.name: 1,
+    };
+    final pins = <Widget>[];
 
-    return [
-      for (int i = 0; i < count; i++)
+    for (final person in widget.people) {
+      final zone = MapDummy.zoneByName(person.zone);
+      if (zone == null) continue;
+      final index = used.update(zone.name, (v) => v + 1, ifAbsent: () => 1) - 1;
+      final direction = zone.x > 0.5 ? -1 : 1;
+
+      pins.add(
         Positioned(
-          left: w * _friendSpots[i].dx - 40,
-          top: h * _friendSpots[i].dy - 20,
+          left: w * zone.x - 40 + direction * 64 * index,
+          top: h * zone.y - 20,
           width: 80,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               FriendAvatar(
-                friend: widget.friends[i],
+                friend: MapFriend(
+                  name: person.name,
+                  location: person.zone,
+                  avatarAsset: person.avatarAsset,
+                ),
                 size: 36,
                 borderWidth: 1.5,
               ),
@@ -126,7 +180,7 @@ class _CampusMapState extends State<CampusMap>
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  widget.friends[i].name,
+                  person.shortName,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 10.5,
@@ -137,13 +191,32 @@ class _CampusMapState extends State<CampusMap>
             ],
           ),
         ),
-    ];
+      );
+    }
+    return pins;
   }
 
-  Widget _buildUserMarker(double w, double h) {
+  // Penanda zona hasil pencarian
+  Widget _highlightRing(MapZone zone, double w, double h) {
     return Positioned(
-      left: w * _userSpot.dx - 45,
-      top: h * _userSpot.dy - 45,
+      left: w * zone.x - 32,
+      top: h * zone.y - 32,
+      width: 64,
+      height: 64,
+      child: DecoratedBox(
+        key: const ValueKey('zone-highlight'),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: const Color(0xFFF59E0B), width: 2),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUserMarker(MapZone zone, double w, double h) {
+    return Positioned(
+      left: w * zone.x - 45,
+      top: h * zone.y - 45,
       width: 90,
       height: 90,
       child: Stack(
@@ -204,9 +277,11 @@ class _CampusMapState extends State<CampusMap>
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: _cyan.withValues(alpha: 0.45)),
                 ),
-                child: const Text(
-                  'Lokasi Anda',
-                  style: TextStyle(
+                child: Text(
+                  widget.userLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -254,31 +329,41 @@ class _CampusMapState extends State<CampusMap>
     );
   }
 
-  Widget _zoomControl() {
-    return Container(
-      width: 34,
-      decoration: BoxDecoration(
-        color: _chipBg,
+  Widget _zoomControl(Size size) {
+    return Material(
+      color: _chipBg,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: _border),
+        side: const BorderSide(color: _border),
       ),
-      child: const Column(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            height: 34,
-            child: Icon(Icons.add, color: Colors.white, size: 18),
-          ),
-          SizedBox(
-            height: 34,
-            child: Icon(Icons.remove, color: Colors.white, size: 18),
-          ),
+          _zoomButton(Icons.add, 'Perbesar', () => _zoom(1.3, size)),
+          _zoomButton(Icons.remove, 'Perkecil', () => _zoom(1 / 1.3, size)),
         ],
       ),
     );
   }
 
-  Widget _uwbChip() {
+  Widget _zoomButton(IconData icon, String tooltip, VoidCallback onTap) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          width: 34,
+          height: 34,
+          child: Icon(icon, color: Colors.white, size: 18),
+        ),
+      ),
+    );
+  }
+
+  Widget _beaconChip() {
+    final active = widget.userZone != null;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
@@ -286,14 +371,18 @@ class _CampusMapState extends State<CampusMap>
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: _border),
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.wifi_tethering, color: _cyan, size: 15),
-          SizedBox(width: 6),
+          Icon(
+            Icons.bluetooth,
+            color: active ? _cyan : const Color(0xFF8E9BAE),
+            size: 15,
+          ),
+          const SizedBox(width: 6),
           Text(
-            'Ultra-Wideband Aktif',
-            style: TextStyle(
+            active ? 'BLE Beacon Aktif' : 'BLE Beacon Nonaktif',
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 11,
               fontWeight: FontWeight.w500,
@@ -307,7 +396,7 @@ class _CampusMapState extends State<CampusMap>
 
 // Ilustrasi peta isometrik sederhana: grid, jalan, gedung, dan rute
 class _MapPainter extends CustomPainter {
-  final Offset user;
+  final Offset? user;
 
   const _MapPainter({required this.user});
 
@@ -365,7 +454,9 @@ class _MapPainter extends CustomPainter {
     }
 
     // Rute putus-putus dari lokasi pengguna
-    final from = Offset(w * user.dx, h * user.dy);
+    final spot = user;
+    if (spot == null) return;
+    final from = Offset(w * spot.dx, h * spot.dy);
     final to = Offset(w * 0.80, h * 0.84);
     final routePaint = Paint()
       ..color = const Color(0xFF00A8E8).withValues(alpha: 0.65)
