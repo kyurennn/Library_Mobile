@@ -6,7 +6,6 @@ import 'package:http/http.dart' as http;
 import 'package:library_mobile/core/constants/api_endpoints.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
-import 'package:library_mobile/data/models/user_model.dart';
 
 // HTTP client tunggal untuk berkomunikasi dengan backend NestJS (Neon Lib-web)
 class ApiClient {
@@ -21,8 +20,6 @@ class ApiClient {
 
   final http.Client _client;
   final AuthSession _session;
-
-  Future<void>? _pendingAutoLogin;
 
   Map<String, String> _buildHeaders({bool includeBody = false}) {
     final headers = <String, String>{
@@ -51,34 +48,14 @@ class ApiClient {
     return base.replace(queryParameters: {...base.queryParameters, ...clean});
   }
 
-  // Pastikan sesi memiliki JWT. Sementara LoginView (FR-01) belum terhubung,
-  // otomatis masuk menggunakan akun demo member agar fitur API langsung bisa diuji.
-  Future<void> ensureAuthenticated({
-    String demoUsername = 'Kane Fukukitaru',
-    String demoPassword = 'user123',
-  }) async {
-    if (_session.isAuthenticated) return;
-    _pendingAutoLogin ??= _loginDemo(demoUsername, demoPassword).whenComplete(
-      () => _pendingAutoLogin = null,
-    );
-    await _pendingAutoLogin;
-  }
-
-  Future<void> _loginDemo(String username, String password) async {
-    final data = await post(
-      ApiEndpoints.login,
-      body: {'username': username, 'password': password, 'role': 'MEMBER'},
-      requireAuth: false,
-    );
-    if (data is Map<String, dynamic>) {
-      final token = data['accessToken'] as String?;
-      final userJson = data['user'] as Map<String, dynamic>?;
-      if (token != null && userJson != null) {
-        _session.setSession(
-          accessToken: token,
-          user: UserModel.fromJson(userJson),
-        );
-      }
+  // Permintaan yang butuh autentikasi ditolak bila belum ada sesi login,
+  // sehingga UI dapat mengarahkan pengguna ke halaman login.
+  void _requireSession() {
+    if (!_session.isAuthenticated) {
+      throw const ApiException(
+        'Silakan masuk terlebih dahulu.',
+        statusCode: 401,
+      );
     }
   }
 
@@ -87,7 +64,7 @@ class ApiClient {
     Map<String, String?>? queryParameters,
     bool requireAuth = true,
   }) async {
-    if (requireAuth) await ensureAuthenticated();
+    if (requireAuth) _requireSession();
     return _send(
       () => _client.get(
         _buildUri(url, queryParameters),
@@ -101,7 +78,7 @@ class ApiClient {
     Map<String, dynamic>? body,
     bool requireAuth = true,
   }) async {
-    if (requireAuth) await ensureAuthenticated();
+    if (requireAuth) _requireSession();
     return _send(
       () => _client.post(
         Uri.parse(url),
@@ -111,29 +88,36 @@ class ApiClient {
     );
   }
 
+  // expireOn401 = false untuk endpoint yang membalas 401 karena input salah
+  // (mis. password lama salah) agar pengguna tidak ikut dikeluarkan.
   Future<dynamic> patch(
     String url, {
     Map<String, dynamic>? body,
     bool requireAuth = true,
+    bool expireOn401 = true,
   }) async {
-    if (requireAuth) await ensureAuthenticated();
+    if (requireAuth) _requireSession();
     return _send(
       () => _client.patch(
         Uri.parse(url),
         headers: _buildHeaders(includeBody: body != null),
         body: body != null ? jsonEncode(body) : null,
       ),
+      expireOn401: expireOn401,
     );
   }
 
   Future<dynamic> delete(String url, {bool requireAuth = true}) async {
-    if (requireAuth) await ensureAuthenticated();
+    if (requireAuth) _requireSession();
     return _send(
       () => _client.delete(Uri.parse(url), headers: _buildHeaders()),
     );
   }
 
-  Future<dynamic> _send(Future<http.Response> Function() request) async {
+  Future<dynamic> _send(
+    Future<http.Response> Function() request, {
+    bool expireOn401 = true,
+  }) async {
     http.Response response;
     try {
       response = await request().timeout(_timeout);
@@ -156,8 +140,8 @@ class ApiClient {
       return jsonDecode(response.body);
     }
 
-    if (response.statusCode == 401 && _session.isAuthenticated) {
-      _session.clear();
+    if (response.statusCode == 401 && expireOn401 && _session.isAuthenticated) {
+      _session.expire();
     }
 
     throw ApiException(

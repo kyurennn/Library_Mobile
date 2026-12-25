@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
+import 'package:library_mobile/data/services/auth_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:provider/provider.dart';
 import 'package:library_mobile/features/user/profile/views/borrowing_list_page.dart';
+import 'package:library_mobile/features/user/profile/views/edit_profile_view.dart';
 import 'package:library_mobile/features/user/profile/views/fine_page.dart';
 import 'package:library_mobile/features/user/profile/views/library_location_detail_view.dart';
 import 'package:library_mobile/features/user/profile/views/reading_history_view.dart';
@@ -21,6 +23,37 @@ class _ProfilePageState extends State<ProfilePage> {
   void _open(Widget page) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => page))
         .then((_) => setState(() {}));
+  }
+
+  Future<void> _confirmLogout() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar dari akun?'),
+        content: const Text('Anda perlu masuk lagi untuk memakai akun ini.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Keluar',
+              style: TextStyle(color: Colors.redAccent),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    AuthService().logout();
+    context.read<CatalogViewModel>().reset();
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      AppRoutes.login,
+      (route) => false,
+    );
   }
 
   @override
@@ -68,6 +101,13 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      color: Colors.blueAccent,
+                    ),
+                    onPressed: () => _open(const EditProfileView()),
                   ),
                   IconButton(
                     icon: const Icon(
@@ -257,7 +297,7 @@ class _ProfilePageState extends State<ProfilePage> {
               // Tombol Keluar
               Center(
                 child: TextButton.icon(
-                  onPressed: () {},
+                  onPressed: _confirmLogout,
                   icon: const Icon(Icons.logout, color: Colors.redAccent),
                   label: const Text(
                     'Keluar dari Akun',
