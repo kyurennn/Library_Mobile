@@ -163,7 +163,10 @@ class _DetailViewState extends State<DetailView> {
                     ),
                     child: Column(
                       children: [
-                        if (AuthSession.instance.currentUser case final user?) ...[
+                        if (vm.isUsingFallback) ...[
+                          _sheetInfoRow('Mode offline', 'Simulasi peminjaman'),
+                          const SizedBox(height: 8),
+                        ] else if (AuthSession.instance.currentUser case final user?) ...[
                           _sheetInfoRow('Peminjam', user.name),
                           const SizedBox(height: 8),
                         ],
@@ -342,7 +345,7 @@ class _DetailViewState extends State<DetailView> {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<CatalogViewModel>();
-    final initial = _initialBook;
+    final initial = _initialBook ?? (vm.isUsingFallback ? vm.featuredBook : null);
     if (initial == null) {
       return Scaffold(
         backgroundColor: _bg,
@@ -794,7 +797,11 @@ class _DetailViewState extends State<DetailView> {
       buttonIcon = Icons.check_circle_rounded;
       helperNote = 'Kembalikan buku ini terlebih dahulu sebelum meminjam lagi.';
     } else if (book.availableCopies == 0) {
-      if (vm.isReservedByMe(book.id)) {
+      if (vm.isUsingFallback) {
+        buttonLabel = 'Stok Sedang Habis';
+        buttonIcon = Icons.cloud_off;
+        helperNote = 'Reservasi memerlukan koneksi ke server.';
+      } else if (vm.isReservedByMe(book.id)) {
         buttonLabel = 'Lihat Reservasi';
         buttonIcon = Icons.bookmark_added_rounded;
         helperNote = 'Kamu sudah masuk antrean buku ini.';
@@ -821,6 +828,7 @@ class _DetailViewState extends State<DetailView> {
           'Kamu sedang meminjam ${vm.activeLoanCount}/${CatalogViewModel.maxActiveLoans} buku aktif.';
     } else {
       buttonLabel = 'Ajukan Peminjaman';
+      if (vm.isUsingFallback) helperNote = CatalogViewModel.offlineMessage;
       buttonIcon = Icons.menu_book_rounded;
       onPressed = () => _showBorrowSheet(book, vm);
     }

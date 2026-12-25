@@ -29,6 +29,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final user = AuthSession.instance.currentUser;
     final activeCount = vm.activeLoanCount;
     final outstandingFine = vm.outstandingFine;
+    final hasSimulation = vm.borrowings.any((item) => item.finePaidDate != null);
 
     return Scaffold(
       backgroundColor: const Color(0xFF0F172A), // Warna latar belakang gelap
@@ -53,7 +54,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Hi, ${user?.name.split(' ').first ?? 'Anggota'}!',
+                          vm.isUsingFallback ? 'Hi, Kane!' : 'Hi, ${user?.name.split(' ').first ?? 'Anggota'}!',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 18,
@@ -62,7 +63,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Library Card : ${user?.memberCode ?? '-'}',
+                          vm.isUsingFallback ? 'Library Card : #103022400147' : 'Library Card : ${user?.memberCode ?? '-'}',
                           style: const TextStyle(color: Colors.grey, fontSize: 12),
                         ),
                       ],
@@ -79,6 +80,8 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               const SizedBox(height: 24),
 
+              if (vm.isUsingFallback)
+                const Text(CatalogViewModel.offlineMessage, style: TextStyle(color: Colors.amber)),
               // Peminjaman Section
               const Text(
                 'Peminjaman',
@@ -101,7 +104,9 @@ class _ProfilePageState extends State<ProfilePage> {
               _buildMenuCard(
                 icon: Icons.account_balance_wallet_outlined,
                 title: 'Denda',
-                subtitle: 'Denda yang sudah dan harus...',
+                subtitle: hasSimulation
+                    ? 'Termasuk simulasi pembayaran'
+                    : 'Denda yang sudah dan harus...',
                 trailingInfo: !vm.hasLoaded
                     ? '-'
                     : outstandingFine == 0

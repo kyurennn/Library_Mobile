@@ -99,13 +99,14 @@ class HomeView extends StatelessWidget {
   // Header: avatar pengguna, nama, ID kartu, dan notifikasi
   Widget _buildHeader(BuildContext context) {
     // Ikuti perubahan state agar nama & ID kartu otomatis sinkron setelah sesi API aktif
-    context.watch<CatalogViewModel>();
+    final vm = context.watch<CatalogViewModel>();
     final user = AuthSession.instance.currentUser;
-    final rawName = (user?.name ?? '').trim();
+    final rawName = vm.isUsingFallback ? 'Kane' : (user?.name ?? '').trim();
     final firstName = rawName.isNotEmpty ? rawName.split(' ').first : 'Anggota';
-    final cardNumber = (user?.memberCode != null && user!.memberCode!.isNotEmpty)
-        ? user.memberCode!
-        : '-';
+    final code = user?.memberCode;
+    final cardNumber = vm.isUsingFallback
+        ? '#103022400147'
+        : (code == null || code.isEmpty ? '-' : code);
 
     return Row(
       children: [
@@ -288,6 +289,18 @@ class HomeView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (vm.isUsingFallback) ...[
+          const Text(CatalogViewModel.offlineMessage, style: TextStyle(color: _gold)),
+          TextButton(
+            onPressed: vm.isLoading ? null : vm.refresh,
+            child: const Text('Coba kembali online'),
+          ),
+        ] else if (vm.errorMessage != null)
+          TextButton.icon(
+            onPressed: vm.useOfflineLibrary,
+            icon: const Icon(Icons.cloud_off),
+            label: const Text('Gunakan mode offline'),
+          ),
         Row(
           children: [
             Expanded(

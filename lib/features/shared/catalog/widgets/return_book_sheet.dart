@@ -49,9 +49,9 @@ class _ReturnBookSheetContent extends StatelessWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: _cardBg,
-        title: const Text(
-          'Kembalikan Buku?',
-          style: TextStyle(color: Colors.white, fontSize: 18),
+        title: Text(
+          vm.isUsingFallback ? 'Simulasi pengembalian offline' : 'Kembalikan Buku?',
+          style: const TextStyle(color: Colors.white, fontSize: 18),
         ),
         content: Text(
           'Ajukan pengembalian untuk "$title" (ID Pinjam #${loan.id})?'

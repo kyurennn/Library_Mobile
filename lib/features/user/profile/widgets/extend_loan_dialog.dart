@@ -11,9 +11,9 @@ Future<void> confirmExtendLoan(BuildContext context, BorrowingItem item) async {
     context: context,
     builder: (dialogContext) => AlertDialog(
       backgroundColor: const Color(0xFF1E293B),
-      title: const Text(
-        'Perpanjang Peminjaman',
-        style: TextStyle(color: Colors.white, fontSize: 18),
+      title: Text(
+        vm.isUsingFallback ? 'Simulasi perpanjangan offline' : 'Perpanjang Peminjaman',
+        style: const TextStyle(color: Colors.white, fontSize: 18),
       ),
       content: Text(
         'Perpanjang "${item.title}" selama ${BorrowingItem.extendDays} hari?\n\n'
