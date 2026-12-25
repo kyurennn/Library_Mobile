@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/app/config/routes.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/data/dummy/event_dummy.dart';
 import 'package:library_mobile/data/dummy/friend_dummy.dart';
@@ -102,13 +102,8 @@ class HomeView extends StatelessWidget {
   Widget _buildHeader(BuildContext context) {
     // Ikuti perubahan state agar nama & ID kartu otomatis sinkron setelah sesi API aktif
     final vm = context.watch<CatalogViewModel>();
-    final user = AuthSession.instance.currentUser;
-    final rawName = vm.isUsingFallback ? 'Kane' : (user?.name ?? '').trim();
-    final firstName = rawName.isNotEmpty ? rawName.split(' ').first : 'Anggota';
-    final code = user?.memberCode;
-    final cardNumber = vm.isUsingFallback
-        ? '#103022400147'
-        : (code == null || code.isEmpty ? '-' : code);
+    final firstName = MemberCard.firstName;
+    final cardNumber = MemberCard.displayNumber;
 
     return Row(
       children: [

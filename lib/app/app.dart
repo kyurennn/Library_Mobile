@@ -2,39 +2,87 @@ import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/constants.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/app/config/theme.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
+import 'package:library_mobile/data/services/auth_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
-import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:provider/provider.dart';
 
-// Konfigurasi utama aplikasi: Provider state global (PPB Modul 9), tema, dan rute navigasi
-class App extends StatelessWidget {
+// Konfigurasi utama aplikasi: Provider state global, tema, rute, dan alur sesi awal
+class App extends StatefulWidget {
   const App({super.key, this.catalogViewModel});
 
   // Memungkinkan injeksi ViewModel untuk unit/widget testing
   final CatalogViewModel? catalogViewModel;
 
   @override
-  Widget build(BuildContext context) {
-    final child = MaterialApp(
-      title: AppConstants.appName,
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.system,
-      home: const MainView(),
-      onGenerateRoute: AppRoutes.onGenerateRoute,
-    );
+  State<App> createState() => _AppState();
+}
 
-    if (catalogViewModel != null) {
-      return ChangeNotifierProvider<CatalogViewModel>.value(
-        value: catalogViewModel!,
-        child: child,
-      );
+class _AppState extends State<App> {
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  late final CatalogViewModel _vm;
+  late final bool _ownsVm;
+  late final String _initialRoute;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsVm = widget.catalogViewModel == null;
+    _vm = widget.catalogViewModel ?? CatalogViewModel();
+
+    final session = AuthSession.instance;
+    if (!session.isAuthenticated && !session.isOffline) {
+      _initialRoute = AppRoutes.login;
+    } else if (session.isMember) {
+      _initialRoute = AppRoutes.main;
+    } else {
+      _initialRoute = AppRoutes.pegawai;
     }
 
-    return ChangeNotifierProvider<CatalogViewModel>(
-      create: (_) => CatalogViewModel()..ensureLoaded(),
-      child: child,
+    session.addListener(_onSessionChanged);
+
+    // Ada sesi tersimpan: muat data dan segarkan profil di latar belakang
+    if (_ownsVm && session.isAuthenticated && session.isMember) {
+      _vm.ensureLoaded();
+    }
+    if (session.isAuthenticated) {
+      AuthService().getMe().then((_) {}, onError: (_) {});
+    }
+  }
+
+  void _onSessionChanged() {
+    // Sesi berakhir (token kedaluwarsa): kembali ke login dengan pemberitahuan
+    if (AuthSession.instance.takeExpired()) {
+      _vm.reset();
+      _navigatorKey.currentState?.pushNamedAndRemoveUntil(
+        AppRoutes.login,
+        (route) => false,
+        arguments: 'Sesi berakhir. Silakan masuk kembali.',
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    AuthSession.instance.removeListener(_onSessionChanged);
+    if (_ownsVm) _vm.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider<CatalogViewModel>.value(
+      value: _vm,
+      child: MaterialApp(
+        title: AppConstants.appName,
+        navigatorKey: _navigatorKey,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: ThemeMode.system,
+        initialRoute: _initialRoute,
+        onGenerateRoute: AppRoutes.onGenerateRoute,
+      ),
     );
   }
 }

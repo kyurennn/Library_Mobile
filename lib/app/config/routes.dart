@@ -3,6 +3,8 @@ import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/event_model.dart';
 import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/features/auth/login_view.dart';
+import 'package:library_mobile/features/auth/register_view.dart';
+import 'package:library_mobile/features/pegawai/views/pegawai_main_view.dart';
 import 'package:library_mobile/features/shared/catalog/views/catalog_view.dart';
 import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
 import 'package:library_mobile/features/user/book_reservation/views/book_reservations_view.dart';
@@ -13,6 +15,7 @@ import 'package:library_mobile/features/user/home/views/home_view.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/map/views/map_view.dart';
 import 'package:library_mobile/features/user/notifications/views/notifications_view.dart';
+import 'package:library_mobile/features/user/profile/views/edit_profile_view.dart';
 import 'package:library_mobile/features/user/profile/views/library_location_detail_view.dart';
 import 'package:library_mobile/features/user/profile/views/reading_history_view.dart';
 import 'package:library_mobile/features/user/reservation/views/reservation_view.dart';
@@ -24,6 +27,9 @@ class AppRoutes {
 
   static const String main = '/';
   static const String login = '/login';
+  static const String register = '/register';
+  static const String editProfile = '/edit-profile';
+  static const String pegawai = '/pegawai';
   static const String home = '/home';
   static const String catalog = '/catalog';
   static const String saved = '/saved';
@@ -50,8 +56,29 @@ class AppRoutes {
         );
 
       case login:
+        final notice = settings.arguments is String
+            ? settings.arguments as String
+            : null;
         return MaterialPageRoute(
-          builder: (_) => const LoginView(),
+          builder: (_) => LoginView(notice: notice),
+          settings: settings,
+        );
+
+      case register:
+        return MaterialPageRoute(
+          builder: (_) => const RegisterView(),
+          settings: settings,
+        );
+
+      case editProfile:
+        return MaterialPageRoute(
+          builder: (_) => const EditProfileView(),
+          settings: settings,
+        );
+
+      case pegawai:
+        return MaterialPageRoute(
+          builder: (_) => const PegawaiMainView(),
           settings: settings,
         );
 

@@ -15,6 +15,7 @@ class ApiEndpoints {
 
   // Autentikasi & profil
   static const String login = '$baseUrl/auth/login';
+  static const String register = '$baseUrl/auth/register';
   static const String me = '$baseUrl/auth/me';
   static const String changePassword = '$baseUrl/auth/password';
 

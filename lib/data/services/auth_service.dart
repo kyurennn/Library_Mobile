@@ -34,6 +34,38 @@ class AuthService {
     return user;
   }
 
+  // Daftar akun anggota baru. Mengembalikan user bila server langsung memberi
+  // token (otomatis masuk), atau null bila akun dibuat tetapi harus login manual.
+  // Catatan: endpoint POST /auth/register harus disediakan backend.
+  Future<UserModel?> register({
+    required String name,
+    required String username,
+    required String email,
+    required String password,
+  }) async {
+    final data = await _client.post(
+      ApiEndpoints.register,
+      body: {
+        'name': name.trim(),
+        'username': username.trim(),
+        'email': email.trim(),
+        'password': password,
+      },
+      requireAuth: false,
+    );
+
+    if (data is Map<String, dynamic>) {
+      final token = data['accessToken'] as String?;
+      final userJson = data['user'] as Map<String, dynamic>?;
+      if (token != null && userJson != null) {
+        final user = UserModel.fromJson(userJson);
+        _session.setSession(accessToken: token, user: user);
+        return user;
+      }
+    }
+    return null;
+  }
+
   Future<UserModel> getMe() async {
     final data = await _client.get(ApiEndpoints.me) as Map<String, dynamic>;
     final user = UserModel.fromJson(data);
@@ -63,6 +95,7 @@ class AuthService {
         'currentPassword': currentPassword,
         'newPassword': newPassword,
       },
+      expireOn401: false,
     );
   }
 
