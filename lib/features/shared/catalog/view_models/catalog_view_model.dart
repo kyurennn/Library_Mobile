@@ -397,6 +397,33 @@ class CatalogViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Kosongkan semua data (logout, sesi berakhir, atau ganti akun)
+  void reset() {
+    _books = const [];
+    _categories = const [];
+    _myLoans = const [];
+    _reservations = const [];
+    _reservationError = null;
+    _offline = null;
+    _payments.clear();
+    _isLoading = false;
+    _isSubmitting = false;
+    _hasLoaded = false;
+    _errorMessage = null;
+    _searchQuery = '';
+    _selectedCategory = 'Semua';
+    _selectedSort = 'Judul A-Z';
+    _onlyAvailable = false;
+    notifyListeners();
+  }
+
+  // Masuk mode offline langsung dari halaman login, tanpa menunggu server
+  void enterOfflineMode() {
+    reset();
+    _errorMessage = offlineMessage;
+    useOfflineLibrary();
+  }
+
   // ---------- Data Loading ----------
 
   Future<void> ensureLoaded() async {

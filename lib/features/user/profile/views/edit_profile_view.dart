@@ -1,0 +1,352 @@
+import 'package:flutter/material.dart';
+import 'package:library_mobile/core/network/api_exception.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
+import 'package:library_mobile/core/utils/formatters.dart';
+import 'package:library_mobile/data/services/auth_service.dart';
+
+// Halaman ubah profil (nama, email) dan ganti password
+class EditProfileView extends StatefulWidget {
+  const EditProfileView({super.key});
+
+  @override
+  State<EditProfileView> createState() => _EditProfileViewState();
+}
+
+class _EditProfileViewState extends State<EditProfileView> {
+  static const _bg = Color(0xFF0F172A);
+  static const _card = Color(0xFF1E293B);
+  static const _accent = Colors.blueAccent;
+  static final RegExp _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+  final _profileKey = GlobalKey<FormState>();
+  final _passwordKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _currentController = TextEditingController();
+  final _newController = TextEditingController();
+  final _confirmController = TextEditingController();
+  final _authService = AuthService();
+
+  bool _savingProfile = false;
+  bool _savingPassword = false;
+  bool _obscure = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = AuthSession.instance.currentUser;
+    _nameController.text = user?.name ?? '';
+    _emailController.text = user?.email ?? '';
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _currentController.dispose();
+    _newController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  void _toast(String message, {bool error = false}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: error ? Colors.redAccent : Colors.green.shade600,
+        ),
+      );
+  }
+
+  Future<void> _saveProfile() async {
+    FocusScope.of(context).unfocus();
+    if (!_profileKey.currentState!.validate()) return;
+    setState(() => _savingProfile = true);
+    try {
+      await _authService.updateProfile(
+        name: _nameController.text.trim(),
+        email: _emailController.text.trim(),
+      );
+      if (!mounted) return;
+      _toast('Profil berhasil diperbarui.');
+    } on ApiException catch (e) {
+      if (mounted) _toast(e.message, error: true);
+    } catch (_) {
+      if (mounted) _toast('Gagal menyimpan profil.', error: true);
+    } finally {
+      if (mounted) setState(() => _savingProfile = false);
+    }
+  }
+
+  Future<void> _savePassword() async {
+    FocusScope.of(context).unfocus();
+    if (!_passwordKey.currentState!.validate()) return;
+    setState(() => _savingPassword = true);
+    try {
+      await _authService.changePassword(
+        currentPassword: _currentController.text,
+        newPassword: _newController.text,
+      );
+      if (!mounted) return;
+      _currentController.clear();
+      _newController.clear();
+      _confirmController.clear();
+      _toast('Password berhasil diganti.');
+    } on ApiException catch (e) {
+      if (mounted) {
+        _toast(
+          e.isUnauthorized ? 'Password saat ini salah.' : e.message,
+          error: true,
+        );
+      }
+    } catch (_) {
+      if (mounted) _toast('Gagal mengganti password.', error: true);
+    } finally {
+      if (mounted) setState(() => _savingPassword = false);
+    }
+  }
+
+  InputDecoration _decoration(String label, IconData icon) {
+    OutlineInputBorder border(Color c) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: c),
+        );
+    return InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(color: Colors.grey),
+      prefixIcon: Icon(icon, color: Colors.grey, size: 20),
+      filled: true,
+      fillColor: _bg,
+      enabledBorder: border(const Color(0xFF334155)),
+      focusedBorder: border(_accent),
+      errorBorder: border(Colors.redAccent),
+      focusedErrorBorder: border(Colors.redAccent),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = AuthSession.instance.currentUser;
+    final editable = user != null && !AuthSession.instance.isOffline;
+
+    return Scaffold(
+      backgroundColor: _bg,
+      appBar: AppBar(
+        backgroundColor: _bg,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: const IconThemeData(color: Colors.white),
+        title: const Text(
+          'Edit Profil',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+      ),
+      body: editable ? _buildForm(user) : _buildLocked(),
+    );
+  }
+
+  Widget _buildLocked() {
+    return const Center(
+      child: Padding(
+        padding: EdgeInsets.all(32),
+        child: Text(
+          'Masuk dengan akun Anda untuk mengubah profil.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.grey, fontSize: 14),
+        ),
+      ),
+    );
+  }
+
+  Widget _section(String title, Widget child) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 16),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _infoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _button(String label, bool loading, VoidCallback onPressed) {
+    return SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: ElevatedButton(
+        onPressed: loading ? null : onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _accent,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        child: loading
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: Colors.white,
+                ),
+              )
+            : Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
+      ),
+    );
+  }
+
+  Widget _buildForm(dynamic user) {
+    final joined = user.joinedAt;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      child: Column(
+        children: [
+          _section(
+            'Informasi Akun',
+            Column(
+              children: [
+                _infoRow('Username', user.username as String),
+                if (user.memberCode != null)
+                  _infoRow('Kode Anggota', user.memberCode as String),
+                if (joined != null)
+                  _infoRow('Bergabung', AppFormatters.formatDate(joined)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          _section(
+            'Data Diri',
+            Form(
+              key: _profileKey,
+              child: Column(
+                children: [
+                  TextFormField(
+                    controller: _nameController,
+                    enabled: !_savingProfile,
+                    style: const TextStyle(color: Colors.white),
+                    textInputAction: TextInputAction.next,
+                    decoration: _decoration('Nama lengkap', Icons.badge_outlined),
+                    validator: (v) => (v == null || v.trim().length < 2)
+                        ? 'Nama minimal 2 karakter'
+                        : null,
+                  ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _emailController,
+                    enabled: !_savingProfile,
+                    keyboardType: TextInputType.emailAddress,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: _decoration('Email', Icons.mail_outline_rounded),
+                    validator: (v) => !_emailPattern.hasMatch(v?.trim() ?? '')
+                        ? 'Format email tidak valid'
+                        : null,
+                  ),
+                  const SizedBox(height: 18),
+                  _button('Simpan Perubahan', _savingProfile, _saveProfile),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _section(
+            'Ganti Password',
+            Form(
+              key: _passwordKey,
+              child: Column(
+                children: [
+                  TextFormField(
+                    controller: _currentController,
+                    enabled: !_savingPassword,
+                    obscureText: _obscure,
+                    style: const TextStyle(color: Colors.white),
+                    textInputAction: TextInputAction.next,
+                    decoration: _decoration(
+                      'Password saat ini',
+                      Icons.lock_outline_rounded,
+                    ).copyWith(
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscure
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          color: Colors.grey,
+                          size: 20,
+                        ),
+                        onPressed: () => setState(() => _obscure = !_obscure),
+                      ),
+                    ),
+                    validator: (v) => (v == null || v.isEmpty)
+                        ? 'Password saat ini wajib diisi'
+                        : null,
+                  ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _newController,
+                    enabled: !_savingPassword,
+                    obscureText: _obscure,
+                    style: const TextStyle(color: Colors.white),
+                    textInputAction: TextInputAction.next,
+                    decoration: _decoration('Password baru', Icons.lock_reset_rounded),
+                    validator: (v) => (v == null || v.length < 6)
+                        ? 'Minimal 6 karakter'
+                        : null,
+                  ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _confirmController,
+                    enabled: !_savingPassword,
+                    obscureText: _obscure,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: _decoration(
+                      'Konfirmasi password baru',
+                      Icons.lock_reset_rounded,
+                    ),
+                    validator: (v) =>
+                        v != _newController.text ? 'Password tidak sama' : null,
+                  ),
+                  const SizedBox(height: 18),
+                  _button('Ganti Password', _savingPassword, _savePassword),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
