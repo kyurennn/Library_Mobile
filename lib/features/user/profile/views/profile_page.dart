@@ -264,83 +264,18 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               const SizedBox(height: 16),
 
-              // List Lokasi Perpustakaan
+              // Lokasi Perpustakaan
               _buildLocationItem(
-                name: 'Perpustakaan Umum Bandung - Pusat',
-                address: 'Jl. Merdeka No. 1 Bandung 40111 Indonesia',
+                name: 'Open Library Telkom University',
+                address:
+                    'Gedung Manterawu Lt. 5, Jl. Telekomunikasi No. 1, Bandung 40257',
                 code: '3204122D00000002',
-                category: 'Layanan Utama',
+                category: 'Perpustakaan Pusat',
                 onTap: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => const LibraryLocationDetailView(),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              _buildLocationItem(
-                name: 'Perpustakaan Umum Bandung - Taman Baca Cikapundung',
-                address: 'Jl. Cikapundung Timur No. 10 Bandung Indonesia',
-                code: '3204122D00000002',
-                category: 'Koleksi Keluarga',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const LibraryLocationDetailView(
-                        name:
-                            'Perpustakaan Umum Bandung - Taman Baca Cikapundung',
-                        subtitle: 'Taman Baca Cikapundung',
-                        code: '3204122D00000002',
-                        address:
-                            'Jl. Cikapundung Timur No. 10 Bandung Indonesia',
-                        openingHours: 'Selasa – Minggu • 09.00 – 18.00 WIB',
-                        phone: '+62 33 0000 0000',
-                        email: 'layanan@example.id',
-                        facilities: [
-                          'Ruang Baca',
-                          'Wi-Fi',
-                          'Area Anak',
-                          'Taman Baca',
-                        ],
-                        about:
-                            'Taman baca terbuka dengan koleksi untuk anak dan keluarga, cocok untuk membaca santai bersama.',
-                      ),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              _buildLocationItem(
-                name: 'Perpustakaan Umum Bandung - Pojok Baca Balai Kota',
-                address: 'Jl. Wastukencana No. 2 Bandung 40117 Indonesia',
-                code: '3204122D00000002',
-                category: 'Pustaka Umum',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const LibraryLocationDetailView(
-                        name:
-                            'Perpustakaan Umum Bandung - Pojok Baca Balai Kota',
-                        subtitle: 'Pojok Baca Balai Kota',
-                        code: '3204122D00000002',
-                        address:
-                            'Jl. Wastukencana No. 2 Bandung 40117 Indonesia',
-                        openingHours: 'Senin – Jumat • 08.00 – 16.00 WIB',
-                        phone: '+62 44 0000 0000',
-                        email: 'layanan@example.id',
-                        facilities: [
-                          'Ruang Baca',
-                          'Wi-Fi',
-                          'Koran & Majalah',
-                          'Ruang Diskusi',
-                        ],
-                        about:
-                            'Pojok baca di area balai kota dengan koran, majalah, dan buku umum untuk pengunjung dan masyarakat.',
-                      ),
                     ),
                   );
                 },
