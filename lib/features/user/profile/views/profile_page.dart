@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/features/user/profile/widgets/member_card_tile.dart';
+import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/app/config/routes.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/data/services/auth_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
@@ -59,7 +60,6 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<CatalogViewModel>();
-    final user = AuthSession.instance.currentUser;
     final activeCount = vm.activeLoanCount;
     final outstandingFine = vm.outstandingFine;
     final hasSimulation = vm.borrowings.any((item) => item.finePaidDate != null);
@@ -87,7 +87,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          vm.isUsingFallback ? 'Hi, Kane!' : 'Hi, ${user?.name.split(' ').first ?? 'Anggota'}!',
+                          'Hi, ${MemberCard.firstName}!',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 18,
@@ -96,7 +96,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          vm.isUsingFallback ? 'Library Card : #103022400147' : 'Library Card : ${user?.memberCode ?? '-'}',
+                          MemberCard.headerLabel,
                           style: const TextStyle(color: Colors.grey, fontSize: 12),
                         ),
                       ],
@@ -118,6 +118,8 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 ],
               ),
+              const SizedBox(height: 20),
+              const MemberCardTile(),
               const SizedBox(height: 24),
 
               if (vm.isUsingFallback)

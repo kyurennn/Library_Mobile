@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
+import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/data/dummy/offline_library.dart';
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/book_reservation.dart';
@@ -604,7 +604,7 @@ class CatalogViewModel extends ChangeNotifier {
       );
     } on ApiException catch (e) {
       if (e.isForbidden) {
-        final memberCode = AuthSession.instance.currentUser?.memberCode ?? '-';
+        final memberCode = MemberCard.displayNumber;
         return ActionResult(
           success: false,
           requiresStaffDesk: true,

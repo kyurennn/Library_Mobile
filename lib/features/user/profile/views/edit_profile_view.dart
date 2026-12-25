@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
@@ -241,8 +242,8 @@ class _EditProfileViewState extends State<EditProfileView> {
             Column(
               children: [
                 _infoRow('Username', user.username as String),
-                if (user.memberCode != null)
-                  _infoRow('Kode Anggota', user.memberCode as String),
+                if (MemberCard.hasNumber)
+                  _infoRow('Nomor Kartu', MemberCard.displayNumber),
                 if (joined != null)
                   _infoRow('Bergabung', AppFormatters.formatDate(joined)),
               ],
