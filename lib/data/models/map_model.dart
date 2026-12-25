@@ -27,3 +27,31 @@ class MapFriend {
     this.avatarAsset,
   });
 }
+
+// Zona perpustakaan beserta posisinya di peta (pecahan lebar x dan tinggi y)
+class MapZone {
+  final String name;
+  final double x;
+  final double y;
+
+  const MapZone({required this.name, required this.x, required this.y});
+}
+
+// Anggota yang tampil di peta
+class MapPerson {
+  final String name;
+  final String zone;
+  final String? avatarAsset;
+  final bool isFriend;
+
+  const MapPerson({
+    required this.name,
+    required this.zone,
+    this.avatarAsset,
+    required this.isFriend,
+  });
+
+  // Label pendek untuk pin dan daftar
+  String get shortName => name.split(' ').first;
+  String get shortZone => zone.split(' · ').first;
+}
