@@ -3,7 +3,6 @@ import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/models/user_model.dart';
 
-// Layanan autentikasi & profil ke backend NestJS (Neon Lib-web)
 class AuthService {
   AuthService({ApiClient? client, AuthSession? session})
       : _client = client ?? ApiClient.instance,

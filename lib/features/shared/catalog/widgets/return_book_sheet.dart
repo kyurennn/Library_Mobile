@@ -7,7 +7,7 @@ import 'package:library_mobile/data/models/loan_model.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:provider/provider.dart';
 
-// Bottom sheet FR-04 untuk memilih & memproses pengembalian buku aktif dari pintasan HomeView
+// Bottom sheet untuk memilih dan mengembalikan buku yang sedang dipinjam
 Future<void> showReturnBookSheet(BuildContext context) async {
   FocusManager.instance.primaryFocus?.unfocus();
   final vm = context.read<CatalogViewModel>();

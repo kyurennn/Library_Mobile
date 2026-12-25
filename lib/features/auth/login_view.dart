@@ -11,7 +11,7 @@ import 'package:library_mobile/features/auth/widgets/auth_text_field.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:provider/provider.dart';
 
-// Halaman login: pilih peran (Anggota/Petugas), isi akun, atau coba mode offline
+// Halaman login untuk anggota, petugas, admin, atau mode offline
 class LoginView extends StatefulWidget {
   const LoginView({super.key, this.notice});
 
@@ -28,7 +28,7 @@ class _LoginViewState extends State<LoginView> {
   final _passwordController = TextEditingController();
   final _authService = AuthService();
 
-  String _role = 'MEMBER'; // MEMBER | STAFF
+  String _role = 'MEMBER'; // MEMBER | STAFF | ADMIN
   bool _obscure = true;
   bool _loading = false;
   bool _slowServer = false;
@@ -113,10 +113,17 @@ class _LoginViewState extends State<LoginView> {
   }
 
   void _enterOffline() {
-    AuthSession.instance.startOffline();
-    context.read<CatalogViewModel>().enterOfflineMode();
+    AuthSession.instance.startOffline(role: _role);
+    if (_role == 'MEMBER') {
+      context.read<CatalogViewModel>().enterOfflineMode();
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        AppRoutes.main,
+        (route) => false,
+      );
+      return;
+    }
     Navigator.of(context).pushNamedAndRemoveUntil(
-      AppRoutes.main,
+      AppRoutes.pegawai,
       (route) => false,
     );
   }
@@ -305,8 +312,10 @@ class _LoginViewState extends State<LoginView> {
     return Row(
       children: [
         _buildRoleChip('MEMBER', 'Anggota', Icons.person_outline_rounded),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         _buildRoleChip('STAFF', 'Petugas', Icons.badge_outlined),
+        const SizedBox(width: 8),
+        _buildRoleChip('ADMIN', 'Admin', Icons.admin_panel_settings_outlined),
       ],
     );
   }
@@ -330,21 +339,26 @@ class _LoginViewState extends State<LoginView> {
               width: selected ? 1.5 : 1,
             ),
           ),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 icon,
-                size: 18,
+                size: 16,
                 color: selected ? AuthPalette.cyan : AuthPalette.grey,
               ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  color: selected ? Colors.white : AuthPalette.grey,
-                  fontSize: 13.5,
-                  fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected ? Colors.white : AuthPalette.grey,
+                    fontSize: 12.5,
+                    fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                  ),
                 ),
               ),
             ],
