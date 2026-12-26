@@ -63,10 +63,23 @@ class AuthSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Masuk tanpa akun (mode offline)
-  void startOffline() {
+  // Masuk mode offline tanpa akun; peran bisa dipilih untuk coba tampilan anggota/petugas
+  void startOffline({String role = 'MEMBER'}) {
     _clearState();
     _offline = true;
+    if (role != 'MEMBER') {
+      _currentUser = UserModel(
+        id: 0,
+        name: role == 'ADMIN' ? 'Agnes Tachyon' : 'Wisadel',
+        username: role == 'ADMIN' ? 'Agnes Tachyon' : 'wisadel',
+        email: role == 'ADMIN'
+            ? 'admin@athenaeum.id'
+            : 'staff@athenaeum.id',
+        role: role,
+        staffCode: role == 'ADMIN' ? 'ADM-001' : 'STF-001',
+        isActive: true,
+      );
+    }
     notifyListeners();
   }
 

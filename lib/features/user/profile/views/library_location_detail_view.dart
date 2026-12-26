@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
 
@@ -16,13 +17,14 @@ class LibraryLocationDetailView extends StatelessWidget {
 
   const LibraryLocationDetailView({
     super.key,
-    this.name = 'Perpustakaan Umum Bandung - Pusat',
-    this.subtitle = 'Gedung Layanan Utama',
+    this.name = 'Open Library Telkom University',
+    this.subtitle = 'Gedung Manterawu Lantai 5',
     this.code = '3204122D00000002',
-    this.address = 'Jl. Merdeka No. 1 Bandung 40111 Indonesia',
-    this.openingHours = 'Senin – Sabtu • 08.00 – 20.00 WIB',
-    this.phone = '+62 22 0000 0000',
-    this.email = 'layanan@example.id',
+    this.address =
+        'Jl. Telekomunikasi No. 1, Terusan Buah Batu, Bandung 40257 Indonesia',
+    this.openingHours = 'Senin – Jumat • 08.00 – 19.30 WIB',
+    this.phone = '+62 22 7566 456',
+    this.email = 'library@telkomuniversity.ac.id',
     this.facilities = const [
       'Ruang Baca',
       'Wi-Fi',
@@ -30,7 +32,7 @@ class LibraryLocationDetailView extends StatelessWidget {
       'E-Katalog',
     ],
     this.about =
-        'Pusat layanan utama perpustakaan: sirkulasi, referensi, dan ruang baca umum yang terbuka untuk masyarakat.',
+        'Perpustakaan pusat Telkom University di Gedung Manterawu Lantai 5 dengan koleksi cetak, digital, ruang baca, dan ruang diskusi untuk sivitas akademika.',
   });
 
   // Skema warna dark mode
@@ -207,6 +209,28 @@ class LibraryLocationDetailView extends StatelessWidget {
                       value: email,
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton.icon(
+                  onPressed: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.map),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _cyan,
+                    foregroundColor: _bg,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.map_outlined, size: 20),
+                  label: const Text(
+                    'Lihat di Peta Live',
+                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+                  ),
                 ),
               ),
               const SizedBox(height: 24),

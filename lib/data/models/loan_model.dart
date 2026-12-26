@@ -1,6 +1,5 @@
 import 'package:library_mobile/data/models/book_model.dart';
 
-// Model peminjaman buku sesuai respons toLoanView() di backend NestJS
 class LoanBookSummary {
   final int id;
   final String title;
@@ -96,7 +95,57 @@ class LoanModel {
   });
 
   bool get isActive => status == 'ACTIVE';
-  bool get isOverdue => isActive && lateDays > 0;
+  bool get isOverdue => isActive && effectiveLateDays() > 0;
+
+  static const int defaultDueSoonDays = 3;
+  static const int defaultFinePerDay = 1000;
+
+  DateTime? get borrowedDate => _parseDateOnly(borrowedAt);
+  DateTime? get dueDate => _parseDateOnly(dueAt);
+  DateTime? get returnedDate =>
+      returnedAt == null ? null : _parseDateOnly(returnedAt!);
+
+  // Sisa hari sampai jatuh tempo; angka negatif berarti sudah lewat tenggat
+  int? daysUntilDue({DateTime? now}) {
+    final due = dueDate;
+    if (due == null) return null;
+    final ref = now ?? DateTime.now();
+    final today = DateTime(ref.year, ref.month, ref.day);
+    return due.difference(today).inDays;
+  }
+
+  // Pakai lateDays dari server jika ada, jika belum hitung dari tanggal dueAt
+  int effectiveLateDays({DateTime? now}) {
+    if (lateDays > 0) return lateDays;
+    final left = daysUntilDue(now: now);
+    if (left != null && left < 0) return -left;
+    return 0;
+  }
+
+  // Tarif denda Rp1.000/hari mengikuti aturan perpustakaan
+  int effectiveFine({DateTime? now, int finePerDay = defaultFinePerDay}) {
+    if (fineEstimate > 0) return fineEstimate;
+    if (fineAmount > 0) return fineAmount;
+    return effectiveLateDays(now: now) * finePerDay;
+  }
+
+  bool isDueSoon({DateTime? now, int dueSoonDays = defaultDueSoonDays}) {
+    if (!isActive || effectiveLateDays(now: now) > 0) return false;
+    final left = daysUntilDue(now: now);
+    return left != null && left >= 0 && left <= dueSoonDays;
+  }
+
+  static DateTime? _parseDateOnly(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final parts = trimmed.split('T').first.split('-');
+    if (parts.length != 3) return null;
+    final y = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    final d = int.tryParse(parts[2]);
+    if (y == null || m == null || d == null) return null;
+    return DateTime(y, m, d);
+  }
 
   factory LoanModel.fromJson(Map<String, dynamic> json) {
     return LoanModel(

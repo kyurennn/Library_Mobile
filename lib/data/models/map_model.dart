@@ -1,3 +1,4 @@
+import 'package:latlong2/latlong.dart';
 
 class MapFloor {
   final String tabLabel;
@@ -15,7 +16,6 @@ class MapFloor {
   });
 }
 
-
 class MapFriend {
   final String name;
   final String location;
@@ -26,4 +26,36 @@ class MapFriend {
     required this.location,
     this.avatarAsset,
   });
+}
+
+// Zona di area Open Library Telkom University beserta koordinat GPS-nya
+class MapZone {
+  final String name;
+  final double latitude;
+  final double longitude;
+
+  const MapZone({
+    required this.name,
+    required this.latitude,
+    required this.longitude,
+  });
+
+  LatLng get point => LatLng(latitude, longitude);
+}
+
+class MapPerson {
+  final String name;
+  final String zone;
+  final String? avatarAsset;
+  final bool isFriend;
+
+  const MapPerson({
+    required this.name,
+    required this.zone,
+    this.avatarAsset,
+    required this.isFriend,
+  });
+
+  String get shortName => name.split(' ').first;
+  String get shortZone => zone.split(' · ').first;
 }

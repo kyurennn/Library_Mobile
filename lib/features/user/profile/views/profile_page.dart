@@ -3,8 +3,10 @@ import 'package:library_mobile/features/user/profile/widgets/member_card_tile.da
 import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
+import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/services/auth_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
+import 'package:library_mobile/features/user/notifications/views/notifications_view.dart';
 import 'package:provider/provider.dart';
 import 'package:library_mobile/features/user/profile/views/borrowing_list_page.dart';
 import 'package:library_mobile/features/user/profile/views/edit_profile_view.dart';
@@ -109,12 +111,43 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                     onPressed: () => _open(const EditProfileView()),
                   ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.notifications_outlined,
-                      color: Colors.blueAccent,
-                    ),
-                    onPressed: () {},
+                  ListenableBuilder(
+                    listenable: Listenable.merge([
+                      FriendDummy.changes,
+                      NotificationsView.readIds,
+                    ]),
+                    builder: (context, _) {
+                      final hasUnread = NotificationsView.unreadCount(vm) > 0;
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          IconButton(
+                            tooltip: 'Notifikasi',
+                            icon: const Icon(
+                              Icons.notifications_outlined,
+                              color: Colors.blueAccent,
+                            ),
+                            onPressed: () => Navigator.pushNamed(
+                              context,
+                              AppRoutes.notifications,
+                            ),
+                          ),
+                          if (hasUnread)
+                            Positioned(
+                              top: 10,
+                              right: 12,
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFFF3B30),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),
@@ -200,6 +233,24 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              ValueListenableBuilder<int>(
+                valueListenable: FriendDummy.changes,
+                builder: (context, _, _) {
+                  final friendCount = FriendDummy.friends.length;
+                  final requestCount = FriendDummy.requests.length;
+                  return _buildMenuCard(
+                    icon: Icons.people_outline,
+                    title: 'Teman',
+                    subtitle: requestCount > 0
+                        ? '$requestCount permintaan pertemanan menunggu'
+                        : 'Daftar teman, permintaan, dan tambah teman',
+                    trailingInfo: '$friendCount Teman',
+                    trailingColor: Colors.blue,
+                    onTap: () => Navigator.pushNamed(context, AppRoutes.friends),
+                  );
+                },
+              ),
               const SizedBox(height: 24),
 
               // Kontak Kami Section
@@ -213,83 +264,18 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               const SizedBox(height: 16),
 
-              // List Lokasi Perpustakaan
+              // Lokasi Perpustakaan
               _buildLocationItem(
-                name: 'Perpustakaan Umum Bandung - Pusat',
-                address: 'Jl. Merdeka No. 1 Bandung 40111 Indonesia',
+                name: 'Open Library Telkom University',
+                address:
+                    'Gedung Manterawu Lt. 5, Jl. Telekomunikasi No. 1, Bandung 40257',
                 code: '3204122D00000002',
-                category: 'Layanan Utama',
+                category: 'Perpustakaan Pusat',
                 onTap: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => const LibraryLocationDetailView(),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              _buildLocationItem(
-                name: 'Perpustakaan Umum Bandung - Taman Baca Cikapundung',
-                address: 'Jl. Cikapundung Timur No. 10 Bandung Indonesia',
-                code: '3204122D00000002',
-                category: 'Koleksi Keluarga',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const LibraryLocationDetailView(
-                        name:
-                            'Perpustakaan Umum Bandung - Taman Baca Cikapundung',
-                        subtitle: 'Taman Baca Cikapundung',
-                        code: '3204122D00000002',
-                        address:
-                            'Jl. Cikapundung Timur No. 10 Bandung Indonesia',
-                        openingHours: 'Selasa – Minggu • 09.00 – 18.00 WIB',
-                        phone: '+62 33 0000 0000',
-                        email: 'layanan@example.id',
-                        facilities: [
-                          'Ruang Baca',
-                          'Wi-Fi',
-                          'Area Anak',
-                          'Taman Baca',
-                        ],
-                        about:
-                            'Taman baca terbuka dengan koleksi untuk anak dan keluarga, cocok untuk membaca santai bersama.',
-                      ),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              _buildLocationItem(
-                name: 'Perpustakaan Umum Bandung - Pojok Baca Balai Kota',
-                address: 'Jl. Wastukencana No. 2 Bandung 40117 Indonesia',
-                code: '3204122D00000002',
-                category: 'Pustaka Umum',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const LibraryLocationDetailView(
-                        name:
-                            'Perpustakaan Umum Bandung - Pojok Baca Balai Kota',
-                        subtitle: 'Pojok Baca Balai Kota',
-                        code: '3204122D00000002',
-                        address:
-                            'Jl. Wastukencana No. 2 Bandung 40117 Indonesia',
-                        openingHours: 'Senin – Jumat • 08.00 – 16.00 WIB',
-                        phone: '+62 44 0000 0000',
-                        email: 'layanan@example.id',
-                        facilities: [
-                          'Ruang Baca',
-                          'Wi-Fi',
-                          'Koran & Majalah',
-                          'Ruang Diskusi',
-                        ],
-                        about:
-                            'Pojok baca di area balai kota dengan koran, majalah, dan buku umum untuk pengunjung dan masyarakat.',
-                      ),
                     ),
                   );
                 },

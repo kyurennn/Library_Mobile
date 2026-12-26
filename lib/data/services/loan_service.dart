@@ -3,7 +3,6 @@ import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/data/models/book_reservation.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
 
-// Layanan peminjaman & pengembalian buku ke backend NestJS (Neon Lib-web)
 class LoanService {
   LoanService({ApiClient? client}) : _client = client ?? ApiClient.instance;
 

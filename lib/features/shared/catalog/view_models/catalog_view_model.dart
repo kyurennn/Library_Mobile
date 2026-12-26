@@ -20,7 +20,7 @@ class ActionResult {
   });
 }
 
-// ViewModel / ChangeNotifier (PPB Modul 9 Provider + MVVM) untuk FR-02, FR-03, dan FR-04
+// Mengelola state katalog, pencarian buku, dan transaksi peminjaman
 class CatalogViewModel extends ChangeNotifier {
   CatalogViewModel({BookRepository? repository})
     : _repository = repository ?? BookRepository();
@@ -73,8 +73,6 @@ class CatalogViewModel extends ChangeNotifier {
   String _selectedCategory = 'Semua';
   String _selectedSort = 'Judul A-Z';
   bool _onlyAvailable = false;
-
-  // ---------- Getters ----------
 
   List<BookModel> get books => List.unmodifiable(_books);
   List<CategoryModel> get categories => List.unmodifiable(_categories);
@@ -310,7 +308,7 @@ class CatalogViewModel extends ChangeNotifier {
   int get outstandingFine =>
       borrowings.fold(0, (sum, item) => sum + item.outstandingFine);
 
-  // FR-02: Cari berdasarkan judul, penulis, kategori, genre, atau ISBN
+  // Pencarian mencakup judul, penulis, kategori, genre, dan nomor ISBN
   List<BookModel> get filteredBooks {
     final rawQuery = _searchQuery.trim().toLowerCase();
     final normalizedIsbnQuery = _normalizeIsbn(rawQuery);
@@ -362,8 +360,6 @@ class CatalogViewModel extends ChangeNotifier {
   static String _normalizeIsbn(String value) {
     return value.toLowerCase().replaceAll(RegExp(r'[\s-]'), '');
   }
-
-  // ---------- Filter & Search Mutators ----------
 
   void setSearchQuery(String query) {
     if (_searchQuery == query) return;
@@ -424,8 +420,6 @@ class CatalogViewModel extends ChangeNotifier {
     useOfflineLibrary();
   }
 
-  // ---------- Data Loading ----------
-
   Future<void> ensureLoaded() async {
     if (_hasLoaded || _isLoading) return;
     await refresh();
@@ -459,7 +453,7 @@ class CatalogViewModel extends ChangeNotifier {
     }
   }
 
-  // FR-03: Ambil detail buku terbaru (termasuk stok aktual) dari server
+  // Muat ulang detail buku dari server agar angka stok tetap akurat
   Future<BookModel?> refreshBookDetail(int bookId) async {
     if (isUsingFallback || bookId < 0) return findBookById(bookId);
     try {
@@ -477,7 +471,7 @@ class CatalogViewModel extends ChangeNotifier {
     }
   }
 
-  // FR-04: Ajukan peminjaman buku dengan validasi stok, duplikat, dan batas 3 pinjaman aktif
+  // Validasi stok, pinjaman ganda, dan batas 3 buku aktif sebelum kirim ke server
   Future<ActionResult> borrowBook({
     required BookModel book,
     int durationDays = 14,
@@ -563,7 +557,6 @@ class CatalogViewModel extends ChangeNotifier {
     }
   }
 
-  // FR-04: Pengembalian buku aktif
   Future<ActionResult> returnLoan(LoanModel loan) async {
     if (_isSubmitting ||
         _isLoading ||

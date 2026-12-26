@@ -10,10 +10,10 @@ import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:provider/provider.dart';
 
-// Halaman detail buku (FR-03: detail & stok ketersediaan, FR-04: ajukan peminjaman)
+// Halaman detail buku beserta info stok dan aksi peminjaman
 class DetailView extends StatefulWidget {
   final BookModel? bookModel;
-  // Dipertahankan nullable agar kompatibel dengan halaman lama yang meneruskan SampleModel
+  // Masih diterima supaya kompatibel dengan halaman lama yang mengirim SampleModel
   final SampleModel? book;
 
   const DetailView({super.key, this.bookModel, this.book});
@@ -96,7 +96,7 @@ class _DetailViewState extends State<DetailView> {
     );
   }
 
-  // FR-04: Bottom sheet konfirmasi pengajuan peminjaman (pilih durasi 7/14/21 hari)
+  // Lembar konfirmasi pinjam dengan pilihan durasi 7, 14, atau 21 hari
   void _showBorrowSheet(BookModel book, CatalogViewModel vm) {
     FocusManager.instance.primaryFocus?.unfocus();
     int selectedDays = 14;
@@ -544,7 +544,6 @@ class _DetailViewState extends State<DetailView> {
     );
   }
 
-  // FR-03: Banner status ketersediaan & stok eksemplar buku
   Widget _buildAvailabilityBanner(BookModel book, CatalogViewModel vm) {
     final alreadyBorrowed = vm.isBookBorrowedByMe(book.id);
     final Color accent = alreadyBorrowed
@@ -670,7 +669,6 @@ class _DetailViewState extends State<DetailView> {
     );
   }
 
-  // FR-03: Informasi lengkap buku termasuk ISBN, stok, tanggal terbit, & lokasi rak
   Widget _buildInfoCard(BookModel book) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -777,7 +775,7 @@ class _DetailViewState extends State<DetailView> {
     );
   }
 
-  // FR-04 dan FR-06: stok menentukan pilihan pinjam atau reservasi.
+  // Stok buku menentukan tombol yang tampil: pinjam atau masuk antrean reservasi
   Widget _buildActions(BookModel book, CatalogViewModel vm) {
     final alreadyBorrowed = vm.isBookBorrowedByMe(book.id);
     final limitReached = vm.isLoanLimitReached;

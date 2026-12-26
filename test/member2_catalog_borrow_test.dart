@@ -9,7 +9,7 @@ import 'package:library_mobile/features/shared/catalog/widgets/return_book_sheet
 import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
 import 'package:provider/provider.dart';
 
-// Fake repository deterministik untuk menguji FR-02, FR-03, dan FR-04 tanpa jaringan
+// Repository tiruan untuk pengujian tanpa koneksi jaringan
 class _FakeBookRepository extends BookRepository {
   _FakeBookRepository({
     required List<BookModel> books,
@@ -161,17 +161,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Kedua buku muncul di katalog
     expect(find.text('Laskar Pelangi'), findsWidgets);
     expect(find.text('Atomic Habits'), findsWidgets);
 
-    // Cari berdasarkan ISBN tanpa tanda minus
+    // Pencarian ISBN harus tetap cocok walau tanpa tanda hubung
     await tester.enterText(find.byType(TextField), '9780735211292');
     await tester.pumpAndSettle();
     expect(find.text('Atomic Habits'), findsWidgets);
     expect(find.text('Laskar Pelangi'), findsNothing);
 
-    // Hapus pencarian, lalu aktifkan filter "Hanya buku tersedia"
     await tester.enterText(find.byType(TextField), '');
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Filter & Urutkan'));
@@ -202,13 +200,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // FR-03: ISBN, stok, dan lokasi rak tampil
     expect(find.text('978-979-3062-79-2'), findsOneWidget);
     expect(find.text('Tersedia untuk Dipinjam'), findsOneWidget);
     expect(find.text('3 tersedia / 4 total'), findsOneWidget);
     expect(find.text('Rak B-12, Lantai 2 (Fiksi Indonesia)'), findsOneWidget);
 
-    // FR-04: Klik Ajukan Peminjaman -> pilih 21 hari -> Konfirmasi Pinjam
     final borrowBtn = find.text('Ajukan Peminjaman');
     await tester.ensureVisible(borrowBtn);
     await tester.tap(borrowBtn);

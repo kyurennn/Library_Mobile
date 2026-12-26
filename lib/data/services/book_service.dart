@@ -2,7 +2,6 @@ import 'package:library_mobile/core/constants/api_endpoints.dart';
 import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/data/models/book_model.dart';
 
-// Layanan katalog, kategori, detail buku, dan cek kesehatan server (Neon Lib-web)
 class BookService {
   BookService({ApiClient? client}) : _client = client ?? ApiClient.instance;
 
