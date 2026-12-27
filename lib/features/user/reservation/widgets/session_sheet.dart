@@ -2,17 +2,24 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
+import 'package:library_mobile/core/network/api_exception.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
+import 'package:library_mobile/core/widgets/bottom_padding.dart';
 import 'package:library_mobile/data/models/room_model.dart';
+import 'package:library_mobile/data/services/room_service.dart';
 import 'package:library_mobile/features/user/reservation/widgets/date_strip.dart';
 
-// Tampilkan sheet pilih sesi dengan latar blur.
-// Sheet tertutup saat menekan area gelap di luar sheet, Batal, X, atau Konfirmasi.
-Future<void> showSessionSheet(
+// Tampilkan sheet pilih sesi & ajukan reservasi ruangan ke API.
+// Mengembalikan RoomReservationItem bila pengajuan berhasil, atau null bila dibatalkan.
+Future<RoomReservationItem?> showSessionSheet(
   BuildContext context, {
   required Room room,
   required DateTime date,
+  RoomService? roomService,
+  AuthSession? authSession,
 }) {
-  return showGeneralDialog<void>(
+  FocusManager.instance.primaryFocus?.unfocus();
+  return showGeneralDialog<RoomReservationItem?>(
     context: context,
     barrierDismissible: false,
     barrierLabel: 'Tutup',
@@ -45,7 +52,7 @@ Future<void> showSessionSheet(
                       ),
                       child: Container(
                         color: Colors.black.withValues(
-                          alpha: 0.55 * curved.value,
+                          alpha: 0.45 * curved.value,
                         ),
                       ),
                     ),
@@ -60,7 +67,12 @@ Future<void> showSessionSheet(
                   begin: const Offset(0, 1),
                   end: Offset.zero,
                 ).animate(curved),
-                child: SessionSheet(room: room, date: date),
+                child: SessionSheet(
+                  room: room,
+                  date: date,
+                  roomService: roomService ?? RoomService(),
+                  authSession: authSession ?? AuthSession.instance,
+                ),
               ),
             ),
           ],
@@ -73,8 +85,17 @@ Future<void> showSessionSheet(
 class SessionSheet extends StatefulWidget {
   final Room room;
   final DateTime date;
+  final RoomService roomService;
+  final AuthSession authSession;
 
-  const SessionSheet({super.key, required this.room, required this.date});
+  SessionSheet({
+    super.key,
+    required this.room,
+    required this.date,
+    RoomService? roomService,
+    AuthSession? authSession,
+  })  : roomService = roomService ?? RoomService(),
+        authSession = authSession ?? AuthSession.instance;
 
   @override
   State<SessionSheet> createState() => _SessionSheetState();
@@ -89,33 +110,122 @@ class _SessionSheetState extends State<SessionSheet> {
   static const Color _textGrey = AppColors.textSecondary;
   static const Color _subGrey = AppColors.textMuted;
 
+  final _formKey = GlobalKey<FormState>();
+  final _purposeController = TextEditingController();
+  final _noteController = TextEditingController();
+
   int? _selectedIndex;
+  late int _people;
+  bool _submitting = false;
+  String? _error;
+
+  bool get _isOffline =>
+      widget.authSession.isOffline || !widget.authSession.isAuthenticated;
 
   @override
   void initState() {
     super.initState();
-    _selectedIndex = widget.room.preselectedIndex;
+    _people = widget.room.minCapacity;
+    final pre = widget.room.preselectedIndex;
+    if (pre != null &&
+        pre >= 0 &&
+        pre < widget.room.sessions.length &&
+        widget.room.sessions[pre].isAvailable) {
+      _selectedIndex = pre;
+    } else {
+      final firstAvailable =
+          widget.room.sessions.indexWhere((session) => session.isAvailable);
+      _selectedIndex = firstAvailable >= 0 ? firstAvailable : null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _purposeController.dispose();
+    _noteController.dispose();
+    super.dispose();
   }
 
   bool get _isToday =>
       ReservationDates.isSameDay(widget.date, DateTime.now());
 
-  void _close() => Navigator.of(context).pop();
+  void _close([RoomReservationItem? result]) => Navigator.of(context).pop(result);
+
+  Future<void> _submit() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_selectedIndex == null) {
+      setState(() => _error = 'Pilih salah satu sesi yang tersedia.');
+      return;
+    }
+    if (!_formKey.currentState!.validate()) return;
+
+    final session = widget.room.sessions[_selectedIndex!];
+    if (_isOffline || widget.room.apiId == null || session.slotId == null) {
+      _close(
+        RoomReservationItem(
+          id: 0,
+          roomId: widget.room.apiId ?? 0,
+          roomName: widget.room.name,
+          slotId: session.slotId ?? 0,
+          date: RoomService.formatDateOnly(widget.date),
+          time: session.timeRange,
+          people: _people,
+          purpose: _purposeController.text.trim(),
+          note: _noteController.text.trim().isEmpty
+              ? null
+              : _noteController.text.trim(),
+          status: 'PENDING',
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+
+    try {
+      final created = await widget.roomService.createReservation(
+        roomId: widget.room.apiId!,
+        slotId: session.slotId!,
+        date: widget.date,
+        people: _people,
+        purpose: _purposeController.text,
+        note: _noteController.text,
+      );
+      if (!mounted) return;
+      _close(created);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _submitting = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Gagal mengajukan reservasi ruangan. Coba lagi.';
+        _submitting = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final maxHeight = MediaQuery.of(context).size.height * 0.92;
+    final media = MediaQuery.of(context);
+    final maxHeight = media.size.height * 0.92;
 
-    return Container(
-      width: double.infinity,
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      decoration: const BoxDecoration(
-        color: _sheetBg,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(top: BorderSide(color: _cardBorder, width: 1)),
-      ),
-      child: SafeArea(
-        top: false,
+    return Padding(
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+      child: Container(
+        width: double.infinity,
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        decoration: const BoxDecoration(
+          color: _sheetBg,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          border: Border(top: BorderSide(color: _cardBorder, width: 1)),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -124,29 +234,59 @@ class _SessionSheetState extends State<SessionSheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: _cardBorder,
+                color: AppColors.borderStrong,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
             Flexible(
               child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildHeader(),
-                    const SizedBox(height: 18),
-                    _buildDateCard(),
-                    const SizedBox(height: 18),
-                    _buildListHeader(),
-                    const SizedBox(height: 10),
-                    for (int i = 0; i < widget.room.sessions.length; i++) ...[
-                      _buildSessionTile(i, widget.room.sessions[i]),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildHeader(),
+                      const SizedBox(height: 16),
+                      _buildDateCard(),
+                      const SizedBox(height: 16),
+                      _buildListHeader(),
                       const SizedBox(height: 10),
+                      for (int i = 0; i < widget.room.sessions.length; i++) ...[
+                        _buildSessionTile(i, widget.room.sessions[i]),
+                        const SizedBox(height: 8),
+                      ],
+                      const SizedBox(height: 8),
+                      _buildPeopleStepper(),
+                      const SizedBox(height: 12),
+                      _buildPurposeFields(),
+                      if (_error != null) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.dangerBg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: AppColors.danger.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Text(
+                            _error!,
+                            style: const TextStyle(
+                              color: AppColors.danger,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      _buildInfoChips(),
                     ],
-                    const SizedBox(height: 2),
-                    _buildInfoChips(),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -185,7 +325,7 @@ class _SessionSheetState extends State<SessionSheet> {
                 widget.room.name,
                 style: const TextStyle(
                   color: _textPrimary,
-                  fontSize: 22,
+                  fontSize: 21,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -198,9 +338,11 @@ class _SessionSheetState extends State<SessionSheet> {
                     size: 14,
                   ),
                   const SizedBox(width: 4),
-                  Text(
-                    widget.room.location,
-                    style: const TextStyle(color: _textGrey, fontSize: 13),
+                  Expanded(
+                    child: Text(
+                      widget.room.location,
+                      style: const TextStyle(color: _textGrey, fontSize: 13),
+                    ),
                   ),
                 ],
               ),
@@ -208,7 +350,7 @@ class _SessionSheetState extends State<SessionSheet> {
           ),
         ),
         IconButton(
-          onPressed: _close,
+          onPressed: _submitting ? null : () => _close(),
           icon: const Icon(Icons.close, color: _textGrey, size: 22),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(),
@@ -255,8 +397,11 @@ class _SessionSheetState extends State<SessionSheet> {
   }
 
   Widget _buildListHeader() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
       children: [
         const Text(
           'Daftar Sesi Tersedia',
@@ -309,10 +454,15 @@ class _SessionSheetState extends State<SessionSheet> {
     return Opacity(
       opacity: isBooked ? 0.6 : 1,
       child: InkWell(
-        onTap: isBooked ? null : () => setState(() => _selectedIndex = index),
+        onTap: isBooked || _submitting
+            ? null
+            : () => setState(() {
+                  _selectedIndex = index;
+                  _error = null;
+                }),
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             color: isSelected ? AppColors.subtle : AppColors.bg,
             borderRadius: BorderRadius.circular(12),
@@ -337,7 +487,7 @@ class _SessionSheetState extends State<SessionSheet> {
                       session.timeRange,
                       style: TextStyle(
                         color: isBooked ? _subGrey : _textPrimary,
-                        fontSize: 15,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.bold,
                         decoration: isBooked
                             ? TextDecoration.lineThrough
@@ -345,7 +495,7 @@ class _SessionSheetState extends State<SessionSheet> {
                         decorationColor: _subGrey,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
                       '${session.label} · $statusText',
                       style: TextStyle(
@@ -364,11 +514,106 @@ class _SessionSheetState extends State<SessionSheet> {
     );
   }
 
+  Widget _buildPeopleStepper() {
+    final canDec = _people > widget.room.minCapacity && !_submitting;
+    final canInc = _people < widget.room.maxCapacity && !_submitting;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _cardBorder),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.group_outlined, color: _primary, size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Jumlah Peserta',
+                  style: TextStyle(
+                    color: _textPrimary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  'Kapasitas ${widget.room.capacityText}',
+                  style: const TextStyle(color: _textGrey, fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Kurangi peserta',
+            onPressed: canDec ? () => setState(() => _people--) : null,
+            icon: const Icon(Icons.remove_circle_outline, size: 22),
+            color: _primary,
+          ),
+          Text(
+            '$_people',
+            style: const TextStyle(
+              color: _textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Tambah peserta',
+            onPressed: canInc ? () => setState(() => _people++) : null,
+            icon: const Icon(Icons.add_circle_outline, size: 22),
+            color: _primary,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPurposeFields() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextFormField(
+          controller: _purposeController,
+          enabled: !_submitting,
+          textInputAction: TextInputAction.next,
+          style: const TextStyle(color: _textPrimary, fontSize: 13.5),
+          decoration: const InputDecoration(
+            labelText: 'Keperluan Reservasi',
+            hintText: 'Mis. Diskusi kelompok tugas akhir',
+            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          ),
+          validator: (v) => (v == null || v.trim().isEmpty)
+              ? 'Keperluan reservasi wajib diisi'
+              : null,
+        ),
+        const SizedBox(height: 10),
+        TextFormField(
+          controller: _noteController,
+          enabled: !_submitting,
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) => _submit(),
+          style: const TextStyle(color: _textPrimary, fontSize: 13.5),
+          decoration: const InputDecoration(
+            labelText: 'Catatan (opsional)',
+            hintText: 'Mis. Membutuhkan proyektor atau spidol',
+            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildInfoChips() {
     Widget chip(IconData icon, String text) {
       return Expanded(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: _cardBorder),
@@ -382,10 +627,7 @@ class _SessionSheetState extends State<SessionSheet> {
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _textPrimary,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: _textPrimary, fontSize: 12),
                 ),
               ),
             ],
@@ -411,13 +653,18 @@ class _SessionSheetState extends State<SessionSheet> {
 
   Widget _buildFooter() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        8,
+        20,
+        BottomPadding.of(context, minimum: 12),
+      ),
       child: Row(
         children: [
           Expanded(
             flex: 2,
             child: OutlinedButton(
-              onPressed: _close,
+              onPressed: _submitting ? null : () => _close(),
               style: OutlinedButton.styleFrom(
                 foregroundColor: _textPrimary,
                 side: const BorderSide(color: _cardBorder),
@@ -433,29 +680,44 @@ class _SessionSheetState extends State<SessionSheet> {
           Expanded(
             flex: 3,
             child: ElevatedButton(
-              onPressed: _close,
+              onPressed:
+                  _submitting || _selectedIndex == null ? null : _submit,
               style: ElevatedButton.styleFrom(
                 backgroundColor: _primary,
                 foregroundColor: Colors.white,
                 minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Konfirmasi Sesi',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
+              child: _submitting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            'Konfirmasi Sesi',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 6),
+                        Icon(Icons.arrow_forward_rounded, size: 16),
+                      ],
                     ),
-                  ),
-                  SizedBox(width: 6),
-                  Icon(Icons.arrow_forward_rounded, size: 16),
-                ],
-              ),
             ),
           ),
         ],

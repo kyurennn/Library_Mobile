@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/app/config/routes.dart';
@@ -8,6 +9,7 @@ import 'package:library_mobile/data/dummy/event_dummy.dart';
 import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
 import 'package:library_mobile/data/models/event_model.dart';
+import 'package:library_mobile/data/services/event_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/shared/catalog/widgets/return_book_sheet.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
@@ -27,14 +29,10 @@ class HomeView extends StatelessWidget {
   static const Color _cardBg = AppColors.card;
   static const Color _cardBorder = AppColors.border;
   static const Color _cyan = AppColors.primary;
-  static const Color _accent = AppColors.accent;
   static const Color _green = AppColors.success;
   static const Color _gold = AppColors.warning;
   static const Color _textPrimary = AppColors.textPrimary;
   static const Color _textGrey = AppColors.textSecondary;
-
-  // Daftar agenda kabar & acara (data bersama dengan halaman Kabar & Acara)
-  static const List<EventItem> _events = EventDummy.events;
 
   // Menu pintasan layanan
   static const List<_ServiceItem> _services = [
@@ -598,8 +596,73 @@ class HomeView extends StatelessWidget {
     );
   }
 
-  // Bagian daftar agenda & kabar perpustakaan
+  // Bagian daftar agenda & kabar perpustakaan (mengambil dari API saat online)
   Widget _buildEventList(BuildContext context) {
+    return const _HomeEventsSection();
+  }
+
+  void _notify(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+    );
+  }
+}
+
+class _HomeEventsSection extends StatefulWidget {
+  const _HomeEventsSection();
+
+  @override
+  State<_HomeEventsSection> createState() => _HomeEventsSectionState();
+}
+
+class _HomeEventsSectionState extends State<_HomeEventsSection> {
+  final EventService _eventService = EventService();
+  List<EventItem> _events = const [];
+  bool _loading = true;
+  String? _error;
+
+  bool get _isOffline =>
+      AuthSession.instance.isOffline || !AuthSession.instance.isAuthenticated;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (_isOffline) {
+      setState(() {
+        _events = EventDummy.events;
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final fetched = await _eventService.getEvents();
+      if (!mounted) return;
+      setState(() {
+        _events = fetched;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Gagal memuat kabar & acara.';
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -610,7 +673,7 @@ class HomeView extends StatelessWidget {
               child: Text(
                 'Kabar & Acara',
                 style: TextStyle(
-                  color: _textPrimary,
+                  color: AppColors.textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
@@ -627,7 +690,7 @@ class HomeView extends StatelessWidget {
               child: const Text(
                 'Lihat Semua',
                 style: TextStyle(
-                  color: _cyan,
+                  color: AppColors.primary,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
@@ -636,118 +699,144 @@ class HomeView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 14),
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: _events.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 10),
-          itemBuilder: (context, index) {
-            final event = _events[index];
-            return InkWell(
-              onTap: () => Navigator.of(
-                context,
-              ).pushNamed(AppRoutes.eventDetail, arguments: event),
+        if (_loading && _events.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 20),
+            child: Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            ),
+          )
+        else if (_error != null && _events.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.card,
               borderRadius: BorderRadius.circular(14),
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: _cardBg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: _cardBorder),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12.5,
+                    ),
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: AppColors.subtle,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: _cardBorder,
-                          width: 1,
+                TextButton(
+                  onPressed: _load,
+                  child: const Text('Coba Lagi'),
+                ),
+              ],
+            ),
+          )
+        else
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _events.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (context, index) {
+              final event = _events[index];
+              return InkWell(
+                onTap: () => Navigator.of(
+                  context,
+                ).pushNamed(AppRoutes.eventDetail, arguments: event),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.card,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: AppColors.subtle,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.border, width: 1),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              event.month,
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            Text(
+                              event.day,
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 17,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            event.month,
-                            style: const TextStyle(
-                              color: _cyan,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.5,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              event.category,
+                              style: const TextStyle(
+                                color: AppColors.accent,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.5,
+                              ),
                             ),
-                          ),
-                          Text(
-                            event.day,
-                            style: const TextStyle(
-                              color: _cyan,
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
+                            const SizedBox(height: 3),
+                            Text(
+                              event.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 3),
+                            Text(
+                              event.locationAndTime,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            event.category,
-                            style: const TextStyle(
-                              color: _accent,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            event.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: _textPrimary,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            event.locationAndTime,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: _textGrey,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
+                      const SizedBox(width: 6),
+                      const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        color: AppColors.textMuted,
+                        size: 14,
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      color: AppColors.textMuted,
-                      size: 14,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
-        ),
+              );
+            },
+          ),
       ],
-    );
-  }
-
-  void _notify(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
     );
   }
 }

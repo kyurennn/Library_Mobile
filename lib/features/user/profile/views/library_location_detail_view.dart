@@ -1,48 +1,69 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/app/config/theme.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
+import 'package:library_mobile/core/widgets/bottom_padding.dart';
+import 'package:library_mobile/data/models/library_info_model.dart';
+import 'package:library_mobile/data/services/library_service.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
 
-// Halaman Detail Lokasi Kontak Perpustakaan
-class LibraryLocationDetailView extends StatelessWidget {
-  final String name;
-  final String subtitle;
-  final String code;
-  final String address;
-  final String openingHours;
-  final String phone;
-  final String email;
-  final List<String> facilities;
-  final String about;
+// Halaman Detail Lokasi & Kontak Perpustakaan (mengambil data dari GET /api/library/info)
+class LibraryLocationDetailView extends StatefulWidget {
+  final LibraryInfo? info;
+  final LibraryService? libraryService;
+  final AuthSession? authSession;
 
   const LibraryLocationDetailView({
     super.key,
-    this.name = 'Open Library Telkom University',
-    this.subtitle = 'Gedung Manterawu Lantai 5',
-    this.code = '3204122D00000002',
-    this.address =
-        'Jl. Telekomunikasi No. 1, Terusan Buah Batu, Bandung 40257 Indonesia',
-    this.openingHours = 'Senin – Jumat • 08.00 – 19.30 WIB',
-    this.phone = '+62 22 7566 456',
-    this.email = 'library@telkomuniversity.ac.id',
-    this.facilities = const [
-      'Ruang Baca',
-      'Wi-Fi',
-      'Ruang Diskusi',
-      'E-Katalog',
-    ],
-    this.about =
-        'Perpustakaan pusat Telkom University di Gedung Manterawu Lantai 5 dengan koleksi cetak, digital, ruang baca, dan ruang diskusi untuk sivitas akademika.',
+    this.info,
+    this.libraryService,
+    this.authSession,
   });
 
-  // Skema warna Soft Daylight Academic
+  @override
+  State<LibraryLocationDetailView> createState() =>
+      _LibraryLocationDetailViewState();
+}
+
+class _LibraryLocationDetailViewState extends State<LibraryLocationDetailView> {
   static const Color _bg = AppColors.bg;
   static const Color _cardBg = AppColors.card;
   static const Color _cardBorder = AppColors.border;
   static const Color _cyan = AppColors.primary;
   static const Color _textPrimary = AppColors.textPrimary;
   static const Color _textGrey = AppColors.textSecondary;
+
+  late LibraryInfo _info;
+  bool _loading = false;
+
+  AuthSession get _session => widget.authSession ?? AuthSession.instance;
+  bool get _isOffline => _session.isOffline || !_session.isAuthenticated;
+
+  @override
+  void initState() {
+    super.initState();
+    _info = widget.info ?? LibraryInfo.fallback;
+    if (widget.info == null && !_isOffline) {
+      _loadInfo();
+    }
+  }
+
+  Future<void> _loadInfo() async {
+    setState(() => _loading = true);
+    try {
+      final fetched =
+          await (widget.libraryService ?? LibraryService()).getLibraryInfo();
+      if (!mounted) return;
+      setState(() {
+        _info = fetched;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
+  }
 
   void _onNavSelected(BuildContext context, int index) {
     Navigator.of(context).pushAndRemoveUntil(
@@ -53,6 +74,8 @@ class LibraryLocationDetailView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final info = _info;
+
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(
@@ -77,14 +100,22 @@ class LibraryLocationDetailView extends StatelessWidget {
         selectedIndex: 3,
         onSelected: (index) => _onNavSelected(context, index),
       ),
-      body: SafeArea(
+      body: Scrollbar(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            BottomPadding.of(context, minimum: 28),
+          ),
           physics: const BouncingScrollPhysics(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header Lokasi: Icon Gedung, Nama, Subtitle
+              if (_loading) ...[
+                const LinearProgressIndicator(color: _cyan),
+                const SizedBox(height: 12),
+              ],
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -109,7 +140,7 @@ class LibraryLocationDetailView extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          name,
+                          info.name,
                           style: const TextStyle(
                             color: _textPrimary,
                             fontSize: 18,
@@ -119,7 +150,7 @@ class LibraryLocationDetailView extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          subtitle,
+                          info.subtitle,
                           style: const TextStyle(
                             color: _textGrey,
                             fontSize: 13,
@@ -131,16 +162,11 @@ class LibraryLocationDetailView extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 14),
-
-              // Baris Kode Perpustakaan
               Row(
                 children: [
                   const Text(
                     'Kode',
-                    style: TextStyle(
-                      color: _textGrey,
-                      fontSize: 12.5,
-                    ),
+                    style: TextStyle(color: _textGrey, fontSize: 12.5),
                   ),
                   const SizedBox(width: 10),
                   Container(
@@ -154,7 +180,7 @@ class LibraryLocationDetailView extends StatelessWidget {
                       border: Border.all(color: _cardBorder),
                     ),
                     child: Text(
-                      code,
+                      info.code,
                       style: const TextStyle(
                         color: _textGrey,
                         fontSize: 12,
@@ -165,8 +191,6 @@ class LibraryLocationDetailView extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 20),
-
-              // Kartu Detail Kontak (Alamat, Jam Operasional, Telepon, Email)
               Container(
                 decoration: BoxDecoration(
                   color: _cardBg,
@@ -178,37 +202,25 @@ class LibraryLocationDetailView extends StatelessWidget {
                     _buildInfoRow(
                       icon: Icons.location_on_outlined,
                       label: 'Alamat',
-                      value: address,
+                      value: info.address,
                     ),
-                    const Divider(
-                      color: _cardBorder,
-                      height: 1,
-                      thickness: 1,
-                    ),
+                    const Divider(color: _cardBorder, height: 1, thickness: 1),
                     _buildInfoRow(
                       icon: Icons.access_time_rounded,
                       label: 'Jam Operasional',
-                      value: openingHours,
+                      value: info.openingHours,
                     ),
-                    const Divider(
-                      color: _cardBorder,
-                      height: 1,
-                      thickness: 1,
-                    ),
+                    const Divider(color: _cardBorder, height: 1, thickness: 1),
                     _buildInfoRow(
                       icon: Icons.phone_outlined,
                       label: 'Telepon',
-                      value: phone,
+                      value: info.phone,
                     ),
-                    const Divider(
-                      color: _cardBorder,
-                      height: 1,
-                      thickness: 1,
-                    ),
+                    const Divider(color: _cardBorder, height: 1, thickness: 1),
                     _buildInfoRow(
                       icon: Icons.email_outlined,
                       label: 'Email',
-                      value: email,
+                      value: info.email,
                     ),
                   ],
                 ),
@@ -231,13 +243,12 @@ class LibraryLocationDetailView extends StatelessWidget {
                   icon: const Icon(Icons.map_outlined, size: 20),
                   label: const Text(
                     'Lihat di Peta Live',
-                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+                    style:
+                        TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
               const SizedBox(height: 24),
-
-              // Section Fasilitas
               const Text(
                 'Fasilitas',
                 style: TextStyle(
@@ -250,7 +261,7 @@ class LibraryLocationDetailView extends StatelessWidget {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: facilities.map((facility) {
+                children: info.facilities.map((facility) {
                   return Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
@@ -273,8 +284,6 @@ class LibraryLocationDetailView extends StatelessWidget {
                 }).toList(),
               ),
               const SizedBox(height: 24),
-
-              // Section Tentang Lokasi
               const Text(
                 'Tentang Lokasi',
                 style: TextStyle(
@@ -285,7 +294,7 @@ class LibraryLocationDetailView extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                about,
+                info.about,
                 style: const TextStyle(
                   color: _textGrey,
                   fontSize: 13.5,
@@ -299,7 +308,6 @@ class LibraryLocationDetailView extends StatelessWidget {
     );
   }
 
-  // Baris informasi kontak dalam kartu
   Widget _buildInfoRow({
     required IconData icon,
     required String label,
@@ -317,11 +325,7 @@ class LibraryLocationDetailView extends StatelessWidget {
               color: AppColors.subtle,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(
-              icon,
-              color: _cyan,
-              size: 20,
-            ),
+            child: Icon(icon, color: _cyan, size: 20),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -330,10 +334,7 @@ class LibraryLocationDetailView extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
-                    color: _textGrey,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: _textGrey, fontSize: 12),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -353,4 +354,3 @@ class LibraryLocationDetailView extends StatelessWidget {
     );
   }
 }
-

@@ -1,16 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
+import 'package:library_mobile/core/network/api_exception.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
+import 'package:library_mobile/core/widgets/bottom_padding.dart';
 import 'package:library_mobile/data/dummy/room_dummy.dart';
 import 'package:library_mobile/data/models/room_model.dart';
+import 'package:library_mobile/data/services/room_service.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
 import 'package:library_mobile/features/user/reservation/widgets/category_tabs.dart';
 import 'package:library_mobile/features/user/reservation/widgets/date_strip.dart';
+import 'package:library_mobile/features/user/reservation/widgets/reservation_history_sheet.dart';
 import 'package:library_mobile/features/user/reservation/widgets/room_card.dart';
 import 'package:library_mobile/features/user/reservation/widgets/session_sheet.dart';
 
+// Halaman Reservasi Ruangan (terhubung ke GET /api/rooms?date=... & POST/GET /api/reservations)
 class ReservationView extends StatefulWidget {
-  const ReservationView({super.key});
+  const ReservationView({
+    super.key,
+    this.roomService,
+    this.authSession,
+  });
+
+  final RoomService? roomService;
+  final AuthSession? authSession;
 
   @override
   State<ReservationView> createState() => _ReservationViewState();
@@ -22,24 +35,87 @@ class _ReservationViewState extends State<ReservationView> {
   static const Color _textPrimary = AppColors.textPrimary;
   static const Color _textGrey = AppColors.textSecondary;
 
+  late final RoomService _roomService;
+  final ScrollController _scrollController = ScrollController();
+
   late final List<DateTime> _days;
   late DateTime _selectedDate;
-  String _category = RoomDummy.categories.first;
+  String _category = 'Semua';
+  List<Room> _rooms = const [];
+  bool _loading = true;
+  String? _error;
+
+  AuthSession get _session => widget.authSession ?? AuthSession.instance;
+  bool get _isOffline => _session.isOffline || !_session.isAuthenticated;
 
   @override
   void initState() {
     super.initState();
+    _roomService = widget.roomService ?? RoomService();
     _days = ReservationDates.upcoming(count: 5);
     _selectedDate = _days.first;
+    _loadRooms();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadRooms() async {
+    if (_isOffline) {
+      setState(() {
+        _rooms = RoomDummy.rooms;
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final fetched = await _roomService.getRooms(date: _selectedDate);
+      if (!mounted) return;
+      setState(() {
+        _rooms = fetched;
+        _loading = false;
+        if (!_categories.contains(_category)) {
+          _category = 'Semua';
+        }
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Gagal memuat ketersediaan ruangan dari server.';
+        _loading = false;
+      });
+    }
+  }
+
+  List<String> get _categories {
+    final unique = <String>{'Semua'};
+    for (final room in _rooms) {
+      unique.add(room.category);
+    }
+    return unique.toList();
   }
 
   List<Room> get _filteredRooms {
-    if (_category == RoomDummy.categories.first) return RoomDummy.rooms;
-    return RoomDummy.rooms.where((r) => r.category == _category).toList();
+    if (_category == 'Semua') return _rooms;
+    return _rooms.where((r) => r.category == _category).toList();
   }
 
-  // Semua tab nav kembali ke halaman utama (MainView) pada tab yang dipilih.
-  // Tab Beranda (0) = kembali ke halaman awal.
   void _onNavSelected(int index) {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => MainView(initialIndex: index)),
@@ -47,99 +123,148 @@ class _ReservationViewState extends State<ReservationView> {
     );
   }
 
-  void _notify(String message) {
+  void _notify(String message, {bool isSuccess = false}) {
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isSuccess ? AppColors.success : null,
+        duration: const Duration(seconds: 3),
+      ),
     );
+  }
+
+  Future<void> _openSessionPicker(Room room) async {
+    final created = await showSessionSheet(
+      context,
+      room: room,
+      date: _selectedDate,
+      roomService: _roomService,
+      authSession: _session,
+    );
+    if (!mounted || created == null) return;
+
+    _notify(
+      _isOffline
+          ? 'Simulasi reservasi ${created.roomName} (${created.time}) dicatat.'
+          : 'Reservasi ${created.roomName} (${created.time}) berhasil diajukan. Menunggu persetujuan petugas.',
+      isSuccess: true,
+    );
+    if (!_isOffline) {
+      _loadRooms();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final rooms = _filteredRooms;
 
-    return Scaffold(
-      backgroundColor: _bg,
-      bottomNavigationBar: UserBottomNav(
-        selectedIndex: 0,
-        onSelected: _onNavSelected,
-      ),
-      appBar: AppBar(
+    return PrimaryScrollController(
+      controller: _scrollController,
+      child: Scaffold(
         backgroundColor: _bg,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        titleSpacing: 0,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: _cardBorder),
+        bottomNavigationBar: UserBottomNav(
+          selectedIndex: 0,
+          onSelected: _onNavSelected,
         ),
-        // Tombol kembali ke halaman beranda
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: _textPrimary),
-          onPressed: () {
-            if (Navigator.canPop(context)) Navigator.pop(context);
-          },
-        ),
-        title: const Text(
-          'Reservasi Ruangan',
-          style: TextStyle(
-            color: _textPrimary,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
+        appBar: AppBar(
+          backgroundColor: _bg,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          titleSpacing: 0,
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child: Container(height: 1, color: _cardBorder),
           ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: _textPrimary),
+            onPressed: () {
+              if (Navigator.canPop(context)) Navigator.pop(context);
+            },
+          ),
+          title: const Text(
+            'Reservasi Ruangan',
+            style: TextStyle(
+              color: _textPrimary,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Muat ulang',
+              onPressed: _loading ? null : _loadRooms,
+              icon: const Icon(Icons.refresh_rounded, color: _textPrimary),
+            ),
+          ],
         ),
-      ),
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
+        body: RefreshIndicator(
+          color: AppColors.primary,
+          onRefresh: _loadRooms,
+          child: Scrollbar(
+            controller: _scrollController,
+            child: ListView(
+              controller: _scrollController,
+              padding: EdgeInsets.fromLTRB(
+                16,
+                20,
+                16,
+                BottomPadding.of(context, minimum: 24),
+              ),
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              children: [
+                _buildTitle(),
+                const SizedBox(height: 20),
+                _buildDateHeader(),
+                const SizedBox(height: 8),
+                DateStrip(
+                  days: _days,
+                  selected: _selectedDate,
+                  onChanged: (d) {
+                    if (ReservationDates.isSameDay(d, _selectedDate)) return;
+                    setState(() => _selectedDate = d);
+                    _loadRooms();
+                  },
                 ),
-                children: [
-                  _buildTitle(),
-                  const SizedBox(height: 20),
-                  _buildDateHeader(),
-                  const SizedBox(height: 8),
-                  DateStrip(
-                    days: _days,
-                    selected: _selectedDate,
-                    onChanged: (d) => setState(() => _selectedDate = d),
-                  ),
-                  const SizedBox(height: 16),
+                const SizedBox(height: 16),
+                if (_rooms.isNotEmpty) ...[
                   CategoryTabs(
-                    categories: RoomDummy.categories,
+                    categories: _categories,
                     selected: _category,
                     onChanged: (c) => setState(() => _category = c),
                   ),
                   const SizedBox(height: 18),
-                  if (rooms.isEmpty)
-                    _buildEmptyState()
-                  else
-                    for (final room in rooms) ...[
-                      RoomCard(
-                        room: room,
-                        onPressed: () => showSessionSheet(
-                          context,
-                          room: room,
-                          date: _selectedDate,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
                 ],
-              ),
+                if (_loading && _rooms.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 48),
+                    child: Center(
+                      child:
+                          CircularProgressIndicator(color: AppColors.primary),
+                    ),
+                  )
+                else if (_error != null && _rooms.isEmpty)
+                  _buildErrorState()
+                else if (rooms.isEmpty)
+                  _buildEmptyState()
+                else
+                  for (final room in rooms) ...[
+                    RoomCard(
+                      room: room,
+                      onPressed: () => _openSessionPicker(room),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  // Subjudul halaman + tombol riwayat (judul ada di app bar)
   Widget _buildTitle() {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -151,11 +276,19 @@ class _ReservationViewState extends State<ReservationView> {
           ),
         ),
         TextButton.icon(
-          onPressed: () => _notify('Riwayat reservasi'),
-          icon: const Icon(Icons.history, color: _textGrey, size: 16),
+          onPressed: () => showReservationHistorySheet(
+            context,
+            roomService: _roomService,
+            authSession: _session,
+          ),
+          icon: const Icon(Icons.history, color: AppColors.primary, size: 17),
           label: const Text(
             'Riwayat',
-            style: TextStyle(color: _textGrey, fontSize: 12.5),
+            style: TextStyle(
+              color: AppColors.primary,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],
@@ -172,8 +305,11 @@ class _ReservationViewState extends State<ReservationView> {
         ),
         Row(
           children: [
-            const Icon(Icons.calendar_today_outlined,
-                color: _textPrimary, size: 14),
+            const Icon(
+              Icons.calendar_today_outlined,
+              color: _textPrimary,
+              size: 14,
+            ),
             const SizedBox(width: 6),
             Text(
               ReservationDates.monthYear(_selectedDate),
@@ -186,6 +322,39 @@ class _ReservationViewState extends State<ReservationView> {
           ],
         ),
       ],
+    );
+  }
+
+  Widget _buildErrorState() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.error_outline_rounded,
+            color: AppColors.danger,
+            size: 36,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _error!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: _textGrey, fontSize: 13),
+          ),
+          const SizedBox(height: 14),
+          ElevatedButton.icon(
+            onPressed: _loadRooms,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('Coba Lagi'),
+            style: ElevatedButton.styleFrom(minimumSize: const Size(140, 42)),
+          ),
+        ],
+      ),
     );
   }
 
