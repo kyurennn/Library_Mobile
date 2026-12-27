@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
@@ -41,14 +42,15 @@ class NotificationsView extends StatelessWidget {
     <String>{},
   );
 
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _unreadCardBg = Color(0xFF10203A);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _dateBg = Color(0xFF0E223D);
-  static const Color _dateBorder = Color(0xFF1E3A60);
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _textGrey = Color(0xFF8E9BAE);
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _unreadCardBg = Color(0xFFF0F6FF);
+  static const Color _cardBorder = AppColors.border;
+  static const Color _dateBg = AppColors.subtle;
+  static const Color _dateBorder = AppColors.border;
+  static const Color _cyan = AppColors.primary;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
 
   static const List<String> _months = [
     'JAN',
@@ -290,7 +292,7 @@ class NotificationsView extends StatelessWidget {
                                   child: Text(
                                     'Kamu sudah melihat semua notifikasi',
                                     style: TextStyle(
-                                      color: Color(0xFF64748B),
+                                      color: AppColors.textMuted,
                                       fontSize: 13,
                                     ),
                                   ),
@@ -322,7 +324,7 @@ class NotificationsView extends StatelessWidget {
               height: 44,
               child: Icon(
                 Icons.chevron_left_rounded,
-                color: Colors.white,
+                color: _textPrimary,
                 size: 24,
               ),
             ),
@@ -336,7 +338,7 @@ class NotificationsView extends StatelessWidget {
               const Text(
                 'Notifikasi',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                 ),
@@ -359,7 +361,7 @@ class NotificationsView extends StatelessWidget {
       child: Text(
         title,
         style: const TextStyle(
-          color: Colors.white,
+          color: _textPrimary,
           fontSize: 16,
           fontWeight: FontWeight.bold,
         ),
@@ -447,7 +449,7 @@ class NotificationsView extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: _textPrimary,
                           fontSize: 15.5,
                           fontWeight: FontWeight.bold,
                           height: 1.25,
@@ -487,7 +489,7 @@ class NotificationsView extends StatelessWidget {
             Text(
               'Belum ada notifikasi',
               style: TextStyle(
-                color: Colors.white,
+                color: _textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
               ),

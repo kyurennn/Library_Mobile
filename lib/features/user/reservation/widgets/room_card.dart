@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/data/models/room_model.dart';
 
 // Kartu ruangan: foto, lokasi, fasilitas, ringkasan sesi, dan tombol pilih sesi
@@ -8,11 +9,13 @@ class RoomCard extends StatelessWidget {
 
   const RoomCard({super.key, required this.room, required this.onPressed});
 
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _green = Color(0xFF10B981);
-  static const Color _textGrey = Color(0xFF8E9BAE);
-  static const Color _subGrey = Color(0xFF64748B);
+  static const Color _cardBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _primary = AppColors.primary;
+  static const Color _green = AppColors.success;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
+  static const Color _subGrey = AppColors.textMuted;
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +53,7 @@ class RoomCard extends StatelessWidget {
                 Text(
                   room.name,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: _textPrimary,
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
                   ),
@@ -84,7 +87,7 @@ class RoomCard extends StatelessWidget {
                         ? 'Pesan Ruangan'
                         : 'Pilih Sesi',
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: _primary,
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
                     ),
@@ -92,7 +95,7 @@ class RoomCard extends StatelessWidget {
                   const SizedBox(width: 6),
                   const Icon(
                     Icons.arrow_forward_rounded,
-                    color: Colors.white,
+                    color: _primary,
                     size: 16,
                   ),
                 ],
@@ -115,7 +118,7 @@ class RoomCard extends StatelessWidget {
             room.imageAsset,
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => Container(
-              color: const Color(0xFF1E2D4A),
+              color: AppColors.subtle,
               child: const Icon(
                 Icons.meeting_room_outlined,
                 color: _textGrey,
@@ -138,18 +141,18 @@ class RoomCard extends StatelessWidget {
       content = const Text(
         'Penuh',
         style: TextStyle(
-          color: Color(0xFFF87171),
+          color: AppColors.danger,
           fontSize: 11.5,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
       );
     } else if (available <= 2) {
       content = Text(
         '$available Slot Tersisa',
         style: const TextStyle(
-          color: Colors.white,
+          color: AppColors.warning,
           fontSize: 11.5,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
       );
     } else {
@@ -163,7 +166,7 @@ class RoomCard extends StatelessWidget {
             style: TextStyle(
               color: _green,
               fontSize: 11.5,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],
@@ -173,7 +176,7 @@ class RoomCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.6),
+        color: Colors.white.withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(20),
       ),
       child: content,
@@ -184,12 +187,12 @@ class RoomCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: const Color(0xFF0E1729),
+        color: AppColors.subtle,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         label,
-        style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11.5),
+        style: const TextStyle(color: _textPrimary, fontSize: 11.5),
       ),
     );
   }
@@ -239,15 +242,15 @@ class RoomCard extends StatelessWidget {
             session.timeRange,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: isSelected ? Colors.white : const Color(0xFFCBD5E1),
+              color: isSelected ? _primary : _textPrimary,
               fontSize: 12,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w400,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
             ),
           ),
         ),
         if (isSelected) ...[
           const SizedBox(width: 3),
-          const Icon(Icons.check, color: Colors.white, size: 13),
+          const Icon(Icons.check, color: _primary, size: 13),
         ],
       ],
     );

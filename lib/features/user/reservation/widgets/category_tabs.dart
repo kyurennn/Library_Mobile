@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 
 // Tab kategori ruangan yang bisa digeser horizontal
 class CategoryTabs extends StatelessWidget {
@@ -13,9 +14,9 @@ class CategoryTabs extends StatelessWidget {
     required this.onChanged,
   });
 
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _textGrey = Color(0xFF8E9BAE);
-  static const Color _border = Color(0xFF1E2D4A);
+  static const Color _primary = AppColors.primary;
+  static const Color _textGrey = AppColors.textSecondary;
+  static const Color _border = AppColors.border;
 
   @override
   Widget build(BuildContext context) {
@@ -39,15 +40,15 @@ class CategoryTabs extends StatelessWidget {
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      color: isSelected ? _cyan : Colors.transparent,
-                      width: 2,
+                      color: isSelected ? _primary : Colors.transparent,
+                      width: 2.2,
                     ),
                   ),
                 ),
                 child: Text(
                   c,
                   style: TextStyle(
-                    color: isSelected ? Colors.white : _textGrey,
+                    color: isSelected ? _primary : _textGrey,
                     fontSize: 13.5,
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                   ),

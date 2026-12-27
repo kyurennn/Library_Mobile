@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
@@ -9,10 +10,13 @@ import 'package:provider/provider.dart';
 class BookReservationsView extends StatelessWidget {
   const BookReservationsView({super.key});
 
-  static const _bg = Color(0xFF0B132B);
-  static const _card = Color(0xFF131D33);
-  static const _cyan = Color(0xFF00A8E8);
-  static const _red = Color(0xFFF87171);
+  static const _bg = AppColors.bg;
+  static const _card = AppColors.card;
+  static const _border = AppColors.border;
+  static const _cyan = AppColors.primary;
+  static const _red = AppColors.danger;
+  static const _text = AppColors.textPrimary;
+  static const _muted = AppColors.textSecondary;
 
   Future<void> _confirmCancel(
     BuildContext context,
@@ -24,18 +28,18 @@ class BookReservationsView extends StatelessWidget {
         backgroundColor: _card,
         title: const Text(
           'Batalkan reservasi?',
-          style: TextStyle(color: Colors.white),
+          style: TextStyle(color: _text, fontWeight: FontWeight.bold),
         ),
         content: Text(
           'Kamu akan keluar dari antrean buku "${reservation.book.title}".',
-          style: const TextStyle(color: Colors.white70),
+          style: const TextStyle(color: _muted),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text(
               'Kembali',
-              style: TextStyle(color: Colors.white70),
+              style: TextStyle(color: _muted),
             ),
           ),
           TextButton(
@@ -63,10 +67,10 @@ class BookReservationsView extends StatelessWidget {
       appBar: AppBar(
         title: const Text(
           'Reservasi Buku',
-          style: TextStyle(color: Colors.white),
+          style: TextStyle(color: _text, fontWeight: FontWeight.bold),
         ),
         backgroundColor: _bg,
-        foregroundColor: Colors.white,
+        foregroundColor: _text,
         actions: [
           IconButton(
             tooltip: 'Segarkan reservasi',
@@ -87,7 +91,7 @@ class BookReservationsView extends StatelessWidget {
                         vm.errorMessage ??
                         'Muat ulang reservasi.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white70),
+                    style: const TextStyle(color: _muted),
                   ),
                 ),
               )
@@ -106,7 +110,7 @@ class BookReservationsView extends StatelessWidget {
                       const Text(
                         'Belum ada reservasi buku',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: _text,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -114,7 +118,7 @@ class BookReservationsView extends StatelessWidget {
                       const Text(
                         'Pilih buku yang stoknya habis di katalog, lalu ketuk Reservasi.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white70),
+                        style: TextStyle(color: _muted),
                       ),
                       const SizedBox(height: 16),
                       FilledButton(
@@ -136,7 +140,10 @@ class BookReservationsView extends StatelessWidget {
                       vm.findBookById(reservation.book.id) ?? reservation.book;
                   return Material(
                     color: _card,
-                    borderRadius: BorderRadius.circular(16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: const BorderSide(color: _border),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -157,20 +164,20 @@ class BookReservationsView extends StatelessWidget {
                           title: Text(
                             book.title,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: _text,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           subtitle: Text(
                             '${book.author}\nDireservasi ${AppFormatters.formatDate(reservation.createdAt)}',
                             style: const TextStyle(
-                              color: Colors.white70,
+                              color: _muted,
                               height: 1.5,
                             ),
                           ),
                           trailing: const Icon(
                             Icons.chevron_right,
-                            color: Colors.white70,
+                            color: _muted,
                           ),
                         ),
                         Padding(

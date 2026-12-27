@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/features/shared/catalog/views/catalog_view.dart';
 import 'package:library_mobile/features/user/home/views/home_view.dart';
 import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
@@ -55,7 +56,7 @@ class _MainViewState extends State<MainView> {
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0B132B),
+      backgroundColor: AppColors.bg,
       body: IndexedStack(index: _currentIndex, children: views),
       bottomNavigationBar: UserBottomNav(
         selectedIndex: _currentIndex,

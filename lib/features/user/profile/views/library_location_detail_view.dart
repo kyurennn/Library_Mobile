@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
 
@@ -35,12 +36,13 @@ class LibraryLocationDetailView extends StatelessWidget {
         'Perpustakaan pusat Telkom University di Gedung Manterawu Lantai 5 dengan koleksi cetak, digital, ruang baca, dan ruang diskusi untuk sivitas akademika.',
   });
 
-  // Skema warna dark mode
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _textGrey = Color(0xFF8E9BAE);
+  // Skema warna Soft Daylight Academic
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _cyan = AppColors.primary;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
 
   void _onNavSelected(BuildContext context, int index) {
     Navigator.of(context).pushAndRemoveUntil(
@@ -58,14 +60,14 @@ class LibraryLocationDetailView extends StatelessWidget {
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: const Icon(Icons.arrow_back, color: _textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
         titleSpacing: 0,
         title: const Text(
           'Lokasi Perpustakaan',
           style: TextStyle(
-            color: Colors.white,
+            color: _textPrimary,
             fontSize: 18,
             fontWeight: FontWeight.bold,
           ),
@@ -90,7 +92,7 @@ class LibraryLocationDetailView extends StatelessWidget {
                     width: 50,
                     height: 50,
                     decoration: BoxDecoration(
-                      color: _cyan.withValues(alpha: 0.15),
+                      color: AppColors.subtle,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: const Center(
@@ -109,7 +111,7 @@ class LibraryLocationDetailView extends StatelessWidget {
                         Text(
                           name,
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: _textPrimary,
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
                             height: 1.25,
@@ -220,7 +222,7 @@ class LibraryLocationDetailView extends StatelessWidget {
                       Navigator.of(context).pushNamed(AppRoutes.map),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _cyan,
-                    foregroundColor: _bg,
+                    foregroundColor: Colors.white,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -239,7 +241,7 @@ class LibraryLocationDetailView extends StatelessWidget {
               const Text(
                 'Fasilitas',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
@@ -262,7 +264,7 @@ class LibraryLocationDetailView extends StatelessWidget {
                     child: Text(
                       facility,
                       style: const TextStyle(
-                        color: _textGrey,
+                        color: _textPrimary,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w500,
                       ),
@@ -276,7 +278,7 @@ class LibraryLocationDetailView extends StatelessWidget {
               const Text(
                 'Tentang Lokasi',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
@@ -312,7 +314,7 @@ class LibraryLocationDetailView extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: _cyan.withValues(alpha: 0.12),
+              color: AppColors.subtle,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
@@ -337,9 +339,9 @@ class LibraryLocationDetailView extends StatelessWidget {
                 Text(
                   value,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: _textPrimary,
                     fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w600,
                     height: 1.3,
                   ),
                 ),

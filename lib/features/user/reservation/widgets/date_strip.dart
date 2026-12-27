@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 
 // Helper tanggal berbahasa Indonesia untuk halaman reservasi
 class ReservationDates {
@@ -85,8 +86,9 @@ class DateStrip extends StatelessWidget {
     required this.onChanged,
   });
 
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _textGrey = Color(0xFF8E9BAE);
+  static const Color _activeBg = AppColors.primary;
+  static const Color _textGrey = AppColors.textSecondary;
+  static const Color _subGrey = AppColors.textMuted;
 
   String _subLabel(int index, DateTime d) {
     if (index == 0) return 'Hari Ini';
@@ -114,8 +116,11 @@ class DateStrip extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 2),
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: isSelected ? _cardBg : Colors.transparent,
+          color: isSelected ? _activeBg : AppColors.card,
           borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? _activeBg : AppColors.border,
+          ),
         ),
         child: Column(
           children: [
@@ -131,7 +136,7 @@ class DateStrip extends StatelessWidget {
             Text(
               '${day.day}',
               style: TextStyle(
-                color: isSelected ? Colors.white : _textGrey,
+                color: isSelected ? Colors.white : AppColors.textPrimary,
                 fontSize: 19,
                 fontWeight: FontWeight.bold,
               ),
@@ -142,7 +147,7 @@ class DateStrip extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: isSelected ? Colors.white : const Color(0xFF64748B),
+                color: isSelected ? Colors.white70 : _subGrey,
                 fontSize: 10,
                 fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
               ),

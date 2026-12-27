@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/data/models/map_model.dart';
 
 // Foto profil teman berbentuk lingkaran (fallback: inisial nama)
@@ -16,8 +17,8 @@ class FriendAvatar extends StatelessWidget {
     this.showOnline = false,
   });
 
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _green = Color(0xFF10B981);
+  static const Color _cyan = AppColors.accent;
+  static const Color _green = AppColors.success;
   static const List<Color> _fallbackColors = [
     Color(0xFF0EA5E9),
     Color(0xFFEC4899),
@@ -53,7 +54,7 @@ class FriendAvatar extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: _green,
                   shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFF0B132B), width: 2),
+                  border: Border.all(color: Colors.white, width: 2),
                 ),
               ),
             ),

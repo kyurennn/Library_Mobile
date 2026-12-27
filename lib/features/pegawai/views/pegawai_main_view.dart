@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/core/utils/string_extensions.dart';
@@ -15,30 +16,30 @@ import 'package:provider/provider.dart';
 const double _wideBreakpoint = 680.0;
 const double _maxContentWidth = 960.0;
 
-// Palet warna gelap mengikuti tampilan web Athenaeum
+// Palet warna terang Soft Daylight Academic untuk pantau sirkulasi
 class _AthenaeumPalette {
   _AthenaeumPalette._();
 
-  static const Color bg = Color(0xFF0A1020);
-  static const Color topBar = Color(0xFF080F1E);
-  static const Color card = Color(0xFF0D1627);
-  static const Color inner = Color(0xFF0A1222);
-  static const Color border = Color(0xFF16223B);
-  static const Color inputBorder = Color(0xFF1C2A44);
-  static const Color textPrimary = Color(0xFFF1F5F9);
-  static const Color textSecondary = Color(0xFF94A3B8);
-  static const Color textMuted = Color(0xFF64748B);
-  static const Color textSoft = Color(0xFFCBD5E1);
-  static const Color cyan = Color(0xFF38BDF8);
-  static const Color cyanBright = Color(0xFF22D3EE);
-  static const Color red = Color(0xFFFB7185);
-  static const Color redGlow = Color(0xFFF43F5E);
-  static const Color amber = Color(0xFFFBBF24);
-  static const Color blue = Color(0xFF60A5FA);
-  static const Color blueBadge = Color(0xFF93C5FD);
-  static const Color blueGlow = Color(0xFF3B82F6);
-  static const Color avatarBg = Color(0xFF11284A);
-  static const Color avatarBorder = Color(0xFF1D4D7A);
+  static const Color bg = AppColors.bg;
+  static const Color topBar = AppColors.card;
+  static const Color card = AppColors.card;
+  static const Color inner = AppColors.subtleAlt;
+  static const Color border = AppColors.border;
+  static const Color inputBorder = AppColors.borderStrong;
+  static const Color textPrimary = AppColors.textPrimary;
+  static const Color textSecondary = AppColors.textSecondary;
+  static const Color textMuted = AppColors.textMuted;
+  static const Color textSoft = Color(0xFF334155);
+  static const Color cyan = AppColors.primary;
+  static const Color cyanBright = AppColors.accent;
+  static const Color red = AppColors.danger;
+  static const Color redGlow = AppColors.danger;
+  static const Color amber = AppColors.warning;
+  static const Color blue = AppColors.accent;
+  static const Color blueBadge = AppColors.accentDark;
+  static const Color blueGlow = AppColors.accent;
+  static const Color avatarBg = AppColors.subtle;
+  static const Color avatarBorder = AppColors.border;
 }
 
 // Halaman pantau peminjaman aktif untuk admin dan petugas (hanya baca)
@@ -438,7 +439,7 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF06B6D4), Color(0xFF7C3AED)],
+                    colors: [AppColors.primary, AppColors.accent],
                   ),
                 ),
                 alignment: Alignment.center,
@@ -926,7 +927,7 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
                     icon: const Icon(Icons.refresh_rounded, size: 18),
                     label: const Text('Coba Lagi'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0EA5E9),
+                      backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
                       minimumSize: const Size(140, 42),
                       shape: RoundedRectangleBorder(
@@ -1171,7 +1172,7 @@ class _StatCard extends StatelessWidget {
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        glowColor.withValues(alpha: 0.22),
+                        glowColor.withValues(alpha: 0.12),
                         glowColor.withValues(alpha: 0),
                       ],
                     ),
@@ -1539,7 +1540,7 @@ class _LoanMonitorCard extends StatelessWidget {
                           style: TextStyle(
                             color: fine > 0
                                 ? _AthenaeumPalette.red
-                                : const Color(0xFF475569),
+                                : _AthenaeumPalette.textMuted,
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
                             fontFeatures: const [FontFeature.tabularFigures()],

@@ -87,13 +87,13 @@ class _RegisterViewState extends State<RegisterView> {
         scrolledUnderElevation: 0,
         titleSpacing: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: const Icon(Icons.arrow_back, color: AuthPalette.text),
           onPressed: _loading ? null : () => Navigator.of(context).maybePop(),
         ),
         title: const Text(
           'Daftar Akun',
           style: TextStyle(
-            color: Colors.white,
+            color: AuthPalette.text,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),
@@ -233,7 +233,7 @@ class _RegisterViewState extends State<RegisterView> {
                               child: Text(
                                 _error!,
                                 style: const TextStyle(
-                                  color: Colors.white,
+                                  color: AuthPalette.text,
                                   fontSize: 13,
                                   height: 1.35,
                                 ),
@@ -254,7 +254,7 @@ class _RegisterViewState extends State<RegisterView> {
                           disabledBackgroundColor: AuthPalette.cyan.withValues(
                             alpha: 0.5,
                           ),
-                          foregroundColor: AuthPalette.bg,
+                          foregroundColor: Colors.white,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -266,7 +266,7 @@ class _RegisterViewState extends State<RegisterView> {
                                 height: 22,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2.4,
-                                  color: AuthPalette.bg,
+                                  color: Colors.white,
                                 ),
                               )
                             : const Text(

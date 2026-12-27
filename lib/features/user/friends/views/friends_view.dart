@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/models/friend_model.dart';
 import 'package:library_mobile/features/user/map/widgets/friend_avatar.dart';
@@ -15,12 +16,13 @@ class FriendsView extends StatefulWidget {
 
 class _FriendsViewState extends State<FriendsView>
     with SingleTickerProviderStateMixin {
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _textGrey = Color(0xFF8E9BAE);
-  static const Color _red = Color(0xFFF87171);
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _cyan = AppColors.primary;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
+  static const Color _red = AppColors.danger;
 
   late final TabController _tabController;
   final TextEditingController _searchController = TextEditingController();
@@ -59,18 +61,18 @@ class _FriendsViewState extends State<FriendsView>
         backgroundColor: _cardBg,
         title: const Text(
           'Hapus teman?',
-          style: TextStyle(color: Colors.white),
+          style: TextStyle(color: _textPrimary, fontWeight: FontWeight.bold),
         ),
         content: Text(
           '${friend.name} akan dihapus dari daftar temanmu.',
-          style: const TextStyle(color: Colors.white70),
+          style: const TextStyle(color: _textGrey),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text(
               'Batal',
-              style: TextStyle(color: Colors.white70),
+              style: TextStyle(color: _textGrey),
             ),
           ),
           TextButton(
@@ -94,7 +96,7 @@ class _FriendsViewState extends State<FriendsView>
         backgroundColor: _cardBg,
         title: const Text(
           'Tambah lewat QR Kartu',
-          style: TextStyle(color: Colors.white, fontSize: 17),
+          style: TextStyle(color: _textPrimary, fontSize: 17, fontWeight: FontWeight.bold),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -108,7 +110,7 @@ class _FriendsViewState extends State<FriendsView>
             TextField(
               autofocus: true,
               onChanged: (val) => qrValue = val,
-              style: const TextStyle(color: Colors.white),
+              style: const TextStyle(color: _textPrimary),
               decoration: InputDecoration(
                 hintText: '#103022400305',
                 hintStyle: const TextStyle(color: _textGrey),
@@ -136,7 +138,7 @@ class _FriendsViewState extends State<FriendsView>
             onPressed: () => Navigator.pop(dialogContext),
             child: const Text(
               'Batal',
-              style: TextStyle(color: Colors.white70),
+              style: TextStyle(color: _textGrey),
             ),
           ),
           TextButton(
@@ -163,12 +165,12 @@ class _FriendsViewState extends State<FriendsView>
           backgroundColor: _bg,
           appBar: AppBar(
             backgroundColor: _bg,
-            foregroundColor: Colors.white,
+            foregroundColor: _textPrimary,
             elevation: 0,
             title: const Text(
               'Teman',
               style: TextStyle(
-                color: Colors.white,
+                color: _textPrimary,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -249,7 +251,7 @@ class _FriendsViewState extends State<FriendsView>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: _textPrimary,
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                       ),
@@ -274,7 +276,7 @@ class _FriendsViewState extends State<FriendsView>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: Colors.white70,
+                              color: _textGrey,
                               fontSize: 12,
                             ),
                           ),
@@ -346,7 +348,7 @@ class _FriendsViewState extends State<FriendsView>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: _textPrimary,
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                           ),
@@ -376,7 +378,7 @@ class _FriendsViewState extends State<FriendsView>
                         _showSnack('Permintaan dari ${req.name} ditolak.');
                       },
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white70,
+                        foregroundColor: _textGrey,
                         minimumSize: const Size.fromHeight(44),
                         side: const BorderSide(color: _cardBorder),
                         shape: RoundedRectangleBorder(
@@ -395,7 +397,7 @@ class _FriendsViewState extends State<FriendsView>
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _cyan,
-                        foregroundColor: _bg,
+                        foregroundColor: Colors.white,
                         minimumSize: const Size.fromHeight(44),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
@@ -424,7 +426,7 @@ class _FriendsViewState extends State<FriendsView>
                 child: TextField(
                   controller: _searchController,
                   onChanged: (value) => setState(() => _query = value),
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  style: const TextStyle(color: _textPrimary, fontSize: 14),
                   cursorColor: _cyan,
                   decoration: InputDecoration(
                     hintText: 'Cari nama atau ID kartu...',
@@ -534,7 +536,7 @@ class _FriendsViewState extends State<FriendsView>
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: _textPrimary,
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -593,7 +595,7 @@ class _FriendsViewState extends State<FriendsView>
             Text(
               title,
               style: const TextStyle(
-                color: Colors.white,
+                color: _textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
               ),
@@ -610,7 +612,7 @@ class _FriendsViewState extends State<FriendsView>
                 onPressed: onAction,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _cyan,
-                  foregroundColor: _bg,
+                  foregroundColor: Colors.white,
                   minimumSize: const Size(160, 44),
                 ),
                 child: Text(actionLabel),

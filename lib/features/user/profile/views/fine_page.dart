@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
@@ -15,15 +16,16 @@ class FinePage extends StatefulWidget {
 }
 
 class _FinePageState extends State<FinePage> {
-  // Skema warna konsisten dengan ProfilePage & BorrowingListPage
-  static const Color _bg = Color(0xFF0F172A);
-  static const Color _cardBg = Color(0xFF1E293B);
-  static const Color _border = Color(0xFF334155);
-  static const Color _blue = Color(0xFF3B82F6);
-  static const Color _green = Color(0xFF10B981);
-  static const Color _red = Color(0xFFF87171);
-  static const Color _amber = Color(0xFFF59E0B);
-  static const Color _textGrey = Color(0xFF94A3B8);
+  // Skema warna Soft Daylight Academic
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _border = AppColors.border;
+  static const Color _blue = AppColors.primary;
+  static const Color _green = AppColors.success;
+  static const Color _red = AppColors.danger;
+  static const Color _amber = AppColors.warning;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
 
   static const List<String> _tabs = ['Belum Lunas', 'Riwayat'];
   static const List<_PaymentMethod> _methods = [
@@ -57,8 +59,11 @@ class _FinePageState extends State<FinePage> {
       return Scaffold(
         backgroundColor: _bg,
         appBar: AppBar(
-          title: const Text('Denda', style: TextStyle(color: Colors.white)),
-          foregroundColor: Colors.white,
+          title: const Text(
+            'Denda',
+            style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w700),
+          ),
+          foregroundColor: _textPrimary,
           backgroundColor: _cardBg,
         ),
         body: Center(
@@ -77,11 +82,11 @@ class _FinePageState extends State<FinePage> {
       appBar: AppBar(
         title: const Text(
           'Denda',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+          style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w700),
         ),
         centerTitle: true,
         backgroundColor: _cardBg,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: const IconThemeData(color: _textPrimary),
         elevation: 0,
       ),
       body: ListView(
@@ -152,7 +157,7 @@ class _FinePageState extends State<FinePage> {
           Text(
             isClear ? 'Rp 0' : AppFormatters.formatCurrency(outstanding),
             style: TextStyle(
-              color: isClear ? _green : Colors.white,
+              color: isClear ? _green : _textPrimary,
               fontSize: 28,
               fontWeight: FontWeight.bold,
             ),
@@ -206,7 +211,7 @@ class _FinePageState extends State<FinePage> {
         Text(
           AppFormatters.formatCurrency(amount),
           style: const TextStyle(
-            color: Colors.white,
+            color: _textPrimary,
             fontSize: 13.5,
             fontWeight: FontWeight.bold,
           ),
@@ -223,6 +228,7 @@ class _FinePageState extends State<FinePage> {
       decoration: BoxDecoration(
         color: _cardBg,
         borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: _border),
       ),
       child: Row(
         children: [
@@ -307,7 +313,7 @@ class _FinePageState extends State<FinePage> {
           Text(
             title,
             style: const TextStyle(
-              color: Colors.white,
+              color: _textPrimary,
               fontSize: 15,
               fontWeight: FontWeight.bold,
             ),
@@ -355,7 +361,7 @@ class _FinePageState extends State<FinePage> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: _textPrimary,
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
                             ),
@@ -446,7 +452,7 @@ class _FinePageState extends State<FinePage> {
           Text(
             title,
             style: const TextStyle(
-              color: Colors.white,
+              color: _textPrimary,
               fontSize: 15,
               fontWeight: FontWeight.bold,
             ),
@@ -512,7 +518,7 @@ class _FinePageState extends State<FinePage> {
                   Text(
                     AppFormatters.formatCurrency(total),
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: _textPrimary,
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
                     ),
@@ -570,7 +576,7 @@ class _FinePageState extends State<FinePage> {
               Text(
                 item.title,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
@@ -610,7 +616,7 @@ class _FinePageState extends State<FinePage> {
                   _showPaymentSheet([item]);
                 })
               else if (status == FineStatus.running)
-                _fullButton('Lihat Daftar Peminjaman', _border, () {
+                _fullButton('Lihat Daftar Peminjaman', _blue, () {
                   Navigator.pop(sheetContext);
                   Navigator.push(
                     context,
@@ -650,7 +656,7 @@ class _FinePageState extends State<FinePage> {
                 const Text(
                   'Pilih Metode Pembayaran',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: _textPrimary,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                   ),
@@ -684,7 +690,7 @@ class _FinePageState extends State<FinePage> {
                         ),
                         child: Row(
                           children: [
-                            Icon(m.icon, color: Colors.white70, size: 22),
+                            Icon(m.icon, color: _blue, size: 22),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
@@ -693,7 +699,7 @@ class _FinePageState extends State<FinePage> {
                                   Text(
                                     m.name,
                                     style: const TextStyle(
-                                      color: Colors.white,
+                                      color: _textPrimary,
                                       fontWeight: FontWeight.w600,
                                       fontSize: 13.5,
                                     ),
@@ -790,7 +796,7 @@ class _FinePageState extends State<FinePage> {
           Text(
             value,
             style: TextStyle(
-              color: valueColor ?? Colors.white,
+              color: valueColor ?? _textPrimary,
               fontSize: bold ? 15 : 13,
               fontWeight: bold ? FontWeight.bold : FontWeight.w600,
             ),

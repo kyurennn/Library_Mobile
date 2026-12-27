@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
@@ -23,16 +24,17 @@ class DetailView extends StatefulWidget {
 }
 
 class _DetailViewState extends State<DetailView> {
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _green = Color(0xFF10B981);
-  static const Color _amber = Color(0xFFF59E0B);
-  static const Color _red = Color(0xFFF87171);
-  static const Color _textGrey = Color(0xFF8E9BAE);
-  static const Color _subGrey = Color(0xFF64748B);
-  static const Color _chipBg = Color(0xFF1E2D4A);
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _cyan = AppColors.primary;
+  static const Color _green = AppColors.success;
+  static const Color _amber = AppColors.warning;
+  static const Color _red = AppColors.danger;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
+  static const Color _subGrey = AppColors.textMuted;
+  static const Color _chipBg = AppColors.subtle;
 
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
@@ -141,7 +143,7 @@ class _DetailViewState extends State<DetailView> {
                   const Text(
                     'Ajukan Peminjaman Buku',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: _textPrimary,
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
                     ),
@@ -221,7 +223,7 @@ class _DetailViewState extends State<DetailView> {
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: active
-                                    ? _cyan.withValues(alpha: 0.18)
+                                    ? AppColors.subtle
                                     : _bg,
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
@@ -232,7 +234,7 @@ class _DetailViewState extends State<DetailView> {
                               child: Text(
                                 '$days hari',
                                 style: TextStyle(
-                                  color: active ? _cyan : Colors.white,
+                                  color: active ? _cyan : _textPrimary,
                                   fontWeight: active
                                       ? FontWeight.bold
                                       : FontWeight.w500,
@@ -258,7 +260,7 @@ class _DetailViewState extends State<DetailView> {
                           onPressed:
                               isBusy ? null : () => Navigator.pop(sheetContext),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
+                            foregroundColor: _textPrimary,
                             minimumSize: const Size(0, 48),
                             side: const BorderSide(color: _cardBorder),
                             shape: RoundedRectangleBorder(
@@ -290,7 +292,7 @@ class _DetailViewState extends State<DetailView> {
                                 },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: _cyan,
-                            foregroundColor: _bg,
+                            foregroundColor: Colors.white,
                             minimumSize: const Size(0, 48),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -302,7 +304,7 @@ class _DetailViewState extends State<DetailView> {
                                   height: 20,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2.2,
-                                    color: _bg,
+                                    color: Colors.white,
                                   ),
                                 )
                               : const Text(
@@ -332,7 +334,7 @@ class _DetailViewState extends State<DetailView> {
             value,
             textAlign: TextAlign.end,
             style: TextStyle(
-              color: valueColor ?? Colors.white,
+              color: valueColor ?? _textPrimary,
               fontSize: 12.5,
               fontWeight: FontWeight.bold,
             ),
@@ -351,7 +353,7 @@ class _DetailViewState extends State<DetailView> {
         backgroundColor: _bg,
         appBar: _buildAppBar(),
         body: const Center(
-          child: Text('Buku tidak ditemukan.', style: TextStyle(color: Colors.white)),
+          child: Text('Buku tidak ditemukan.', style: TextStyle(color: _textPrimary)),
         ),
       );
     }
@@ -398,7 +400,7 @@ class _DetailViewState extends State<DetailView> {
 
   PreferredSizeWidget _buildAppBar() {
     final backButton = IconButton(
-      icon: const Icon(Icons.arrow_back, color: Colors.white),
+      icon: const Icon(Icons.arrow_back, color: _textPrimary),
       onPressed: () {
         if (_isSearching) {
           FocusManager.instance.primaryFocus?.unfocus();
@@ -424,7 +426,7 @@ class _DetailViewState extends State<DetailView> {
           autofocus: true,
           autocorrect: false,
           textInputAction: TextInputAction.search,
-          style: const TextStyle(color: Colors.white, fontSize: 16),
+          style: const TextStyle(color: _textPrimary, fontSize: 16),
           cursorColor: _cyan,
           decoration: const InputDecoration(
             hintText: 'Cari judul, penulis, atau ISBN...',
@@ -456,7 +458,7 @@ class _DetailViewState extends State<DetailView> {
       title: const Text(
         'Detail Buku',
         style: TextStyle(
-          color: Colors.white,
+          color: _textPrimary,
           fontSize: 20,
           fontWeight: FontWeight.bold,
         ),
@@ -485,9 +487,9 @@ class _DetailViewState extends State<DetailView> {
               borderRadius: BorderRadius.circular(10),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.4),
-                  blurRadius: 16,
-                  offset: const Offset(0, 8),
+                  color: AppColors.textPrimary.withValues(alpha: 0.14),
+                  blurRadius: 14,
+                  offset: const Offset(0, 6),
                 ),
               ],
             ),
@@ -517,7 +519,7 @@ class _DetailViewState extends State<DetailView> {
               Text(
                 book.title,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
                   height: 1.18,
@@ -590,7 +592,7 @@ class _DetailViewState extends State<DetailView> {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  style: const TextStyle(color: _textGrey, fontSize: 12),
                 ),
               ],
             ),
@@ -610,9 +612,9 @@ class _DetailViewState extends State<DetailView> {
       child: Text(
         label,
         style: const TextStyle(
-          color: Color(0xFFCBD5E1),
+          color: _cyan,
           fontSize: 12.5,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -655,7 +657,7 @@ class _DetailViewState extends State<DetailView> {
         const Text(
           'Sinopsis',
           style: TextStyle(
-            color: Colors.white,
+            color: _textPrimary,
             fontSize: 18,
             fontWeight: FontWeight.bold,
           ),
@@ -676,7 +678,7 @@ class _DetailViewState extends State<DetailView> {
         const Text(
           'Informasi Buku',
           style: TextStyle(
-            color: Colors.white,
+            color: _textPrimary,
             fontSize: 18,
             fontWeight: FontWeight.bold,
           ),
@@ -733,9 +735,9 @@ class _DetailViewState extends State<DetailView> {
                         Text(
                           book.fullLocation.orPlaceholder(),
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: _textPrimary,
                             fontSize: 14,
-                            fontWeight: FontWeight.w500,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
@@ -765,7 +767,7 @@ class _DetailViewState extends State<DetailView> {
           child: Text(
             value,
             style: TextStyle(
-              color: valueColor ?? Colors.white,
+              color: valueColor ?? _textPrimary,
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
@@ -841,8 +843,8 @@ class _DetailViewState extends State<DetailView> {
             onPressed: vm.isSubmitting ? null : onPressed,
             style: ElevatedButton.styleFrom(
               backgroundColor: _cyan,
-              foregroundColor: _bg,
-              disabledBackgroundColor: _cardBg,
+              foregroundColor: Colors.white,
+              disabledBackgroundColor: AppColors.subtleAlt,
               disabledForegroundColor: _textGrey,
               elevation: 0,
               shape: RoundedRectangleBorder(
@@ -875,7 +877,7 @@ class _DetailViewState extends State<DetailView> {
               if (Navigator.canPop(context)) Navigator.pop(context);
             },
             style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
+              foregroundColor: _textPrimary,
               side: const BorderSide(color: _cardBorder),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),

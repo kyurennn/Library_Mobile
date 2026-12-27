@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/data/dummy/room_dummy.dart';
 import 'package:library_mobile/data/models/room_model.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
@@ -16,9 +17,10 @@ class ReservationView extends StatefulWidget {
 }
 
 class _ReservationViewState extends State<ReservationView> {
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _textGrey = Color(0xFF8E9BAE);
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
 
   late final List<DateTime> _days;
   late DateTime _selectedDate;
@@ -73,7 +75,7 @@ class _ReservationViewState extends State<ReservationView> {
         ),
         // Tombol kembali ke halaman beranda
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: const Icon(Icons.arrow_back, color: _textPrimary),
           onPressed: () {
             if (Navigator.canPop(context)) Navigator.pop(context);
           },
@@ -81,7 +83,7 @@ class _ReservationViewState extends State<ReservationView> {
         title: const Text(
           'Reservasi Ruangan',
           style: TextStyle(
-            color: Colors.white,
+            color: _textPrimary,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),
@@ -171,11 +173,15 @@ class _ReservationViewState extends State<ReservationView> {
         Row(
           children: [
             const Icon(Icons.calendar_today_outlined,
-                color: Color(0xFFCBD5E1), size: 14),
+                color: _textPrimary, size: 14),
             const SizedBox(width: 6),
             Text(
               ReservationDates.monthYear(_selectedDate),
-              style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13),
+              style: const TextStyle(
+                color: _textPrimary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ),

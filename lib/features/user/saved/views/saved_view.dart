@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
 
@@ -47,13 +48,15 @@ class SavedView extends StatefulWidget {
 }
 
 class _SavedViewState extends State<SavedView> {
-  // Skema warna dark mode dengan aksen cyan (konsisten dengan tema aplikasi)
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _textGrey = Color(0xFF8E9BAE);
-  static const Color _subGrey = Color(0xFF64748B);
+  // Skema warna Soft Daylight Academic
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _cyan = AppColors.primary;
+  static const Color _accent = AppColors.accent;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
+  static const Color _subGrey = AppColors.textMuted;
 
   // Controller untuk fitur pencarian judul buku
   final TextEditingController _searchController = TextEditingController();
@@ -197,7 +200,7 @@ class _SavedViewState extends State<SavedView> {
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: const Icon(Icons.arrow_back, color: _textPrimary),
           onPressed: () {
             setState(() {
               _isSearching = false;
@@ -210,7 +213,7 @@ class _SavedViewState extends State<SavedView> {
         title: TextField(
           controller: _searchController,
           autofocus: true,
-          style: const TextStyle(color: Colors.white, fontSize: 16),
+          style: const TextStyle(color: _textPrimary, fontSize: 16),
           cursorColor: _cyan,
           decoration: const InputDecoration(
             hintText: 'Cari judul buku...',
@@ -248,7 +251,7 @@ class _SavedViewState extends State<SavedView> {
       elevation: 0,
       scrolledUnderElevation: 0,
       leading: IconButton(
-        icon: const Icon(Icons.arrow_back, color: Colors.white),
+        icon: const Icon(Icons.arrow_back, color: _textPrimary),
         onPressed: () {
           if (Navigator.canPop(context)) {
             Navigator.pop(context);
@@ -259,7 +262,7 @@ class _SavedViewState extends State<SavedView> {
       title: const Text(
         'Tersimpan',
         style: TextStyle(
-          color: Colors.white,
+          color: _textPrimary,
           fontSize: 20,
           fontWeight: FontWeight.bold,
         ),
@@ -336,7 +339,7 @@ class _SavedViewState extends State<SavedView> {
                 Text(
                   book.category,
                   style: const TextStyle(
-                    color: _cyan,
+                    color: _accent,
                     fontSize: 10.5,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 0.5,
@@ -349,7 +352,7 @@ class _SavedViewState extends State<SavedView> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: _textPrimary,
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
                   ),
@@ -393,7 +396,7 @@ class _SavedViewState extends State<SavedView> {
                               Text(
                                 'Lihat buku',
                                 style: TextStyle(
-                                  color: Color(0xFF0B132B),
+                                  color: Colors.white,
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -401,7 +404,7 @@ class _SavedViewState extends State<SavedView> {
                               SizedBox(width: 6),
                               Icon(
                                 Icons.arrow_forward_rounded,
-                                color: Color(0xFF0B132B),
+                                color: Colors.white,
                                 size: 15,
                               ),
                             ],
@@ -448,7 +451,7 @@ class _SavedViewState extends State<SavedView> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E2D4A),
+        color: AppColors.subtle,
         borderRadius: BorderRadius.circular(8),
       ),
       child: const Center(
