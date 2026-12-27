@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
+import 'package:library_mobile/data/models/library_info_model.dart';
+import 'package:library_mobile/data/services/library_service.dart';
 import 'package:library_mobile/features/user/profile/widgets/member_card_tile.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/app/config/routes.dart';
@@ -23,6 +26,25 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
+  LibraryInfo _libraryInfo = LibraryInfo.fallback;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLibraryInfo();
+  }
+
+  Future<void> _loadLibraryInfo() async {
+    final session = AuthSession.instance;
+    if (session.isOffline || !session.isAuthenticated) return;
+    try {
+      final info = await LibraryService().getLibraryInfo();
+      if (mounted) setState(() => _libraryInfo = info);
+    } catch (_) {
+      // Tetap gunakan cadangan jika endpoint belum ter-deploy di server
+    }
+  }
+
   // Buka halaman lalu refresh ringkasan saat kembali (data bisa berubah)
   void _open(Widget page) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => page))
@@ -273,16 +295,16 @@ class _ProfilePageState extends State<ProfilePage> {
 
               // Lokasi Perpustakaan
               _buildLocationItem(
-                name: 'Open Library Telkom University',
-                address:
-                    'Gedung Manterawu Lt. 5, Jl. Telekomunikasi No. 1, Bandung 40257',
-                code: '3204122D00000002',
-                category: 'Perpustakaan Pusat',
+                name: _libraryInfo.name,
+                address: _libraryInfo.shortAddress,
+                code: _libraryInfo.code,
+                category: _libraryInfo.category,
                 onTap: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const LibraryLocationDetailView(),
+                      builder: (_) =>
+                          LibraryLocationDetailView(info: _libraryInfo),
                     ),
                   );
                 },

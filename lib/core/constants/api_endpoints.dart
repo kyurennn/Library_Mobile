@@ -20,7 +20,9 @@ class ApiEndpoints {
   static String bookDetail(int id) => '$baseUrl/books/$id';
   static const String categories = '$baseUrl/categories';
   static const String events = '$baseUrl/events';
+  static String eventDetail(int id) => '$baseUrl/events/$id';
   static const String libraryStats = '$baseUrl/library/stats';
+  static const String libraryInfo = '$baseUrl/library/info';
   static const String rooms = '$baseUrl/rooms';
 
   static const String loans = '$baseUrl/loans';
