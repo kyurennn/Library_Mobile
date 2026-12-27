@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/data/dummy/event_dummy.dart';
 import 'package:library_mobile/data/models/event_model.dart';
 
@@ -12,12 +13,14 @@ class EventsView extends StatefulWidget {
 }
 
 class _EventsViewState extends State<EventsView> {
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _textGrey = Color(0xFF8E9BAE);
-  static const Color _subGrey = Color(0xFF64748B);
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _cyan = AppColors.primary;
+  static const Color _accent = AppColors.accent;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
+  static const Color _subGrey = AppColors.textMuted;
 
   final TextEditingController _searchController = TextEditingController();
   bool _isSearching = false;
@@ -80,14 +83,14 @@ class _EventsViewState extends State<EventsView> {
         scrolledUnderElevation: 0,
         bottom: bottomLine,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: const Icon(Icons.arrow_back, color: _textPrimary),
           onPressed: _closeSearch,
         ),
         titleSpacing: 0,
         title: TextField(
           controller: _searchController,
           autofocus: true,
-          style: const TextStyle(color: Colors.white, fontSize: 16),
+          style: const TextStyle(color: _textPrimary, fontSize: 16),
           cursorColor: _cyan,
           decoration: const InputDecoration(
             hintText: 'Cari kabar & acara...',
@@ -120,7 +123,7 @@ class _EventsViewState extends State<EventsView> {
       scrolledUnderElevation: 0,
       bottom: bottomLine,
       leading: IconButton(
-        icon: const Icon(Icons.arrow_back, color: Colors.white),
+        icon: const Icon(Icons.arrow_back, color: _textPrimary),
         onPressed: () {
           if (Navigator.canPop(context)) Navigator.pop(context);
         },
@@ -129,7 +132,7 @@ class _EventsViewState extends State<EventsView> {
       title: const Text(
         'Kabar & Acara',
         style: TextStyle(
-          color: Colors.white,
+          color: _textPrimary,
           fontSize: 20,
           fontWeight: FontWeight.bold,
         ),
@@ -163,9 +166,9 @@ class _EventsViewState extends State<EventsView> {
               width: 52,
               height: 56,
               decoration: BoxDecoration(
-                color: const Color(0xFF0E223D),
+                color: AppColors.subtle,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFF1E3A60)),
+                border: Border.all(color: _cardBorder),
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -198,7 +201,7 @@ class _EventsViewState extends State<EventsView> {
                   Text(
                     event.category,
                     style: const TextStyle(
-                      color: _cyan,
+                      color: _accent,
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.5,
@@ -210,7 +213,7 @@ class _EventsViewState extends State<EventsView> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: _textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
                     ),

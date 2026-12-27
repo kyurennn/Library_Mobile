@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/core/utils/string_extensions.dart';
@@ -16,7 +17,7 @@ Future<void> showReturnBookSheet(BuildContext context) async {
 
   await showModalBottomSheet<void>(
     context: context,
-    backgroundColor: const Color(0xFF131D33),
+    backgroundColor: AppColors.card,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -28,14 +29,15 @@ Future<void> showReturnBookSheet(BuildContext context) async {
 class _ReturnBookSheetContent extends StatelessWidget {
   const _ReturnBookSheetContent();
 
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _green = Color(0xFF10B981);
-  static const Color _amber = Color(0xFFF59E0B);
-  static const Color _red = Color(0xFFF87171);
-  static const Color _textGrey = Color(0xFF8E9BAE);
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _cyan = AppColors.primary;
+  static const Color _green = AppColors.success;
+  static const Color _amber = AppColors.warning;
+  static const Color _red = AppColors.danger;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
 
   Future<void> _confirmReturn(
     BuildContext context,
@@ -51,7 +53,7 @@ class _ReturnBookSheetContent extends StatelessWidget {
         backgroundColor: _cardBg,
         title: Text(
           vm.isUsingFallback ? 'Simulasi pengembalian offline' : 'Kembalikan Buku?',
-          style: const TextStyle(color: Colors.white, fontSize: 18),
+          style: const TextStyle(color: _textPrimary, fontSize: 18, fontWeight: FontWeight.bold),
         ),
         content: Text(
           'Ajukan pengembalian untuk "$title" (ID Pinjam #${loan.id})?'
@@ -129,7 +131,7 @@ class _ReturnBookSheetContent extends StatelessWidget {
                 const Text(
                   'Pengembalian Buku',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: _textPrimary,
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                   ),
@@ -152,7 +154,7 @@ class _ReturnBookSheetContent extends StatelessWidget {
                 child: Center(child: CircularProgressIndicator(color: _cyan)),
               )
             else if (vm.errorMessage != null && activeLoans.isEmpty)
-              Text(vm.errorMessage!, style: const TextStyle(color: Colors.white70))
+              Text(vm.errorMessage!, style: const TextStyle(color: _textGrey))
             else if (activeLoans.isEmpty)
               Container(
                 width: double.infinity,
@@ -169,7 +171,7 @@ class _ReturnBookSheetContent extends StatelessWidget {
                     Text(
                       'Tidak ada pinjaman aktif',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: _textPrimary,
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
                       ),
@@ -231,7 +233,7 @@ class _ReturnBookSheetContent extends StatelessWidget {
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: _textPrimary,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 14,
                                   ),
@@ -267,7 +269,7 @@ class _ReturnBookSheetContent extends StatelessWidget {
                                 : () => _confirmReturn(context, vm, loan),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: _cyan,
-                              foregroundColor: _bg,
+                              foregroundColor: Colors.white,
                               minimumSize: const Size(0, 38),
                               padding: const EdgeInsets.symmetric(horizontal: 14),
                               shape: RoundedRectangleBorder(

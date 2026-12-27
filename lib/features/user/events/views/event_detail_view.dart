@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/data/dummy/event_dummy.dart';
 import 'package:library_mobile/data/models/event_model.dart';
 
@@ -9,9 +10,10 @@ class EventDetailView extends StatelessWidget {
 
   const EventDetailView({super.key, this.event});
 
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _textGrey = Color(0xFF8E9BAE);
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
 
   // Data cadangan jika halaman dibuka tanpa arguments
   EventItem get _event => event ?? EventDummy.events.first;
@@ -33,7 +35,7 @@ class EventDetailView extends StatelessWidget {
           child: Container(height: 1, color: _cardBorder),
         ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: const Icon(Icons.arrow_back, color: _textPrimary),
           onPressed: () {
             if (Navigator.canPop(context)) Navigator.pop(context);
           },
@@ -41,7 +43,7 @@ class EventDetailView extends StatelessWidget {
         title: const Text(
           'Kabar & Acara',
           style: TextStyle(
-            color: Colors.white,
+            color: _textPrimary,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),
@@ -59,9 +61,9 @@ class EventDetailView extends StatelessWidget {
               Text(
                 headline,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 16,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w600,
                   height: 1.4,
                 ),
               ),
@@ -85,9 +87,9 @@ class EventDetailView extends StatelessWidget {
                   Text(
                     p,
                     style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      height: 1.5,
+                      color: _textPrimary,
+                      fontSize: 13.5,
+                      height: 1.55,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -112,7 +114,7 @@ class EventDetailView extends StatelessWidget {
           width: double.infinity,
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => Container(
-            color: const Color(0xFF131D33),
+            color: AppColors.subtle,
             child: const Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [

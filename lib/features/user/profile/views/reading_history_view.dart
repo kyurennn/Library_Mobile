@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/data/dummy/reading_history_dummy.dart';
 import 'package:library_mobile/data/models/reading_history_model.dart';
 import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
@@ -12,13 +13,15 @@ class ReadingHistoryView extends StatefulWidget {
 }
 
 class _ReadingHistoryViewState extends State<ReadingHistoryView> {
-  // Skema warna dark mode aplikasi
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _textGrey = Color(0xFF8E9BAE);
-  static const Color _subGrey = Color(0xFF64748B);
+  // Skema warna Soft Daylight Academic
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _cyan = AppColors.primary;
+  static const Color _accent = AppColors.accent;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
+  static const Color _subGrey = AppColors.textMuted;
 
   // Controller untuk fitur pencarian judul / penulis buku
   final TextEditingController _searchController = TextEditingController();
@@ -100,7 +103,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: const Icon(Icons.arrow_back, color: _textPrimary),
           onPressed: () {
             setState(() {
               _isSearching = false;
@@ -113,7 +116,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
         title: TextField(
           controller: _searchController,
           autofocus: true,
-          style: const TextStyle(color: Colors.white, fontSize: 16),
+          style: const TextStyle(color: _textPrimary, fontSize: 16),
           cursorColor: _cyan,
           decoration: const InputDecoration(
             hintText: 'Cari riwayat baca...',
@@ -151,7 +154,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
       elevation: 0,
       scrolledUnderElevation: 0,
       leading: IconButton(
-        icon: const Icon(Icons.arrow_back, color: Colors.white),
+        icon: const Icon(Icons.arrow_back, color: _textPrimary),
         onPressed: () {
           if (Navigator.canPop(context)) {
             Navigator.pop(context);
@@ -162,7 +165,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
       title: const Text(
         'Riwayat Baca',
         style: TextStyle(
-          color: Colors.white,
+          color: _textPrimary,
           fontSize: 20,
           fontWeight: FontWeight.bold,
         ),
@@ -191,7 +194,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
           const Text(
             'Aktivitas Membaca',
             style: TextStyle(
-              color: Colors.white,
+              color: _textPrimary,
               fontSize: 15,
               fontWeight: FontWeight.bold,
             ),
@@ -228,7 +231,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
                   ? 'Buku tidak ditemukan'
                   : 'Belum Ada Riwayat Baca',
               style: const TextStyle(
-                color: Colors.white,
+                color: _textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
               ),
@@ -282,7 +285,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
                 Text(
                   book.category.toUpperCase(),
                   style: const TextStyle(
-                    color: _cyan,
+                    color: _accent,
                     fontSize: 10.5,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 0.5,
@@ -295,7 +298,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: _textPrimary,
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
                   ),
@@ -326,7 +329,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
                   children: [
                     const Icon(
                       Icons.check_circle_rounded,
-                      color: Color(0xFF10B981),
+                      color: AppColors.success,
                       size: 13,
                     ),
                     const SizedBox(width: 4),
@@ -361,7 +364,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
                           Text(
                             'Lanjut Baca',
                             style: TextStyle(
-                              color: Color(0xFF0B132B),
+                              color: Colors.white,
                               fontSize: 12.5,
                               fontWeight: FontWeight.bold,
                             ),
@@ -369,7 +372,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
                           SizedBox(width: 6),
                           Icon(
                             Icons.arrow_forward_rounded,
-                            color: Color(0xFF0B132B),
+                            color: Colors.white,
                             size: 15,
                           ),
                         ],
@@ -399,9 +402,9 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
 
   Widget _buildPlaceholderCover() {
     return Container(
-      color: const Color(0xFF1E2D4A),
+      color: AppColors.subtle,
       child: const Center(
-        child: Icon(Icons.book_rounded, color: _textGrey, size: 36),
+        child: Icon(Icons.book_rounded, color: _cyan, size: 36),
       ),
     );
   }

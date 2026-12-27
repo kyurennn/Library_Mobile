@@ -149,7 +149,7 @@ class _LoginViewState extends State<LoginView> {
                       const Text(
                         'Masuk ke akun Anda',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: AuthPalette.text,
                           fontSize: 22,
                           fontWeight: FontWeight.bold,
                         ),
@@ -291,7 +291,7 @@ class _LoginViewState extends State<LoginView> {
               Text(
                 AppConstants.appName,
                 style: TextStyle(
-                  color: Colors.white,
+                  color: AuthPalette.text,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
@@ -355,7 +355,7 @@ class _LoginViewState extends State<LoginView> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: selected ? Colors.white : AuthPalette.grey,
+                    color: selected ? AuthPalette.cyan : AuthPalette.grey,
                     fontSize: 12.5,
                     fontWeight: selected ? FontWeight.bold : FontWeight.w500,
                   ),
@@ -389,7 +389,7 @@ class _LoginViewState extends State<LoginView> {
             child: Text(
               message,
               style: const TextStyle(
-                color: Colors.white,
+                color: AuthPalette.text,
                 fontSize: 13,
                 height: 1.35,
               ),
@@ -409,7 +409,7 @@ class _LoginViewState extends State<LoginView> {
         style: ElevatedButton.styleFrom(
           backgroundColor: AuthPalette.cyan,
           disabledBackgroundColor: AuthPalette.cyan.withValues(alpha: 0.5),
-          foregroundColor: AuthPalette.bg,
+          foregroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -421,7 +421,7 @@ class _LoginViewState extends State<LoginView> {
                 height: 22,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.4,
-                  color: AuthPalette.bg,
+                  color: Colors.white,
                 ),
               )
             : const Text(

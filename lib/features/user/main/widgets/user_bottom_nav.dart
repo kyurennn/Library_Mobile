@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 
 // Bottom navigation bar untuk role user (dipakai MainView dan halaman lain)
 class UserBottomNav extends StatelessWidget {
@@ -11,34 +12,41 @@ class UserBottomNav extends StatelessWidget {
     required this.onSelected,
   });
 
-  static const Color _barBg = Color(0xFF090E1A);
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _grey = Color(0xFF64748B);
-  static const Color _border = Color(0xFF1E2D4A);
+  static const Color _barBg = AppColors.card;
+  static const Color _active = AppColors.primary;
+  static const Color _inactive = AppColors.textSecondary;
+  static const Color _border = AppColors.border;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
         color: _barBg,
-        border: Border(top: BorderSide(color: _border, width: 0.8)),
+        border: Border(top: BorderSide(color: _border, width: 1)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.shadow,
+            blurRadius: 12,
+            offset: Offset(0, -2),
+          ),
+        ],
       ),
       child: NavigationBarTheme(
         data: NavigationBarThemeData(
           backgroundColor: _barBg,
           surfaceTintColor: Colors.transparent,
-          indicatorColor: _cyan.withValues(alpha: 0.15),
+          indicatorColor: AppColors.subtle,
           labelTextStyle: WidgetStateProperty.resolveWith<TextStyle>((states) {
             final selected = states.contains(WidgetState.selected);
             return TextStyle(
-              color: selected ? _cyan : _grey,
+              color: selected ? _active : _inactive,
               fontSize: 11,
               fontWeight: selected ? FontWeight.bold : FontWeight.w500,
             );
           }),
           iconTheme: WidgetStateProperty.resolveWith<IconThemeData>((states) {
             final selected = states.contains(WidgetState.selected);
-            return IconThemeData(color: selected ? _cyan : _grey, size: 24);
+            return IconThemeData(color: selected ? _active : _inactive, size: 24);
           }),
         ),
         child: NavigationBar(

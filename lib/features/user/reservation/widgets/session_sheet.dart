@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/data/models/room_model.dart';
 import 'package:library_mobile/features/user/reservation/widgets/date_strip.dart';
 
@@ -80,11 +81,13 @@ class SessionSheet extends StatefulWidget {
 }
 
 class _SessionSheetState extends State<SessionSheet> {
-  static const Color _sheetBg = Color(0xFF0D1426);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _green = Color(0xFF34D399);
-  static const Color _textGrey = Color(0xFF8E9BAE);
-  static const Color _subGrey = Color(0xFF64748B);
+  static const Color _sheetBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _primary = AppColors.primary;
+  static const Color _green = AppColors.success;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
+  static const Color _subGrey = AppColors.textMuted;
 
   int? _selectedIndex;
 
@@ -164,12 +167,12 @@ class _SessionSheetState extends State<SessionSheet> {
             children: [
               const Row(
                 children: [
-                  Icon(Icons.access_time, color: Colors.white, size: 14),
+                  Icon(Icons.access_time, color: _primary, size: 14),
                   SizedBox(width: 6),
                   Text(
                     'PILIH SESI WAKTU',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: _primary,
                       fontSize: 11.5,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.8,
@@ -181,7 +184,7 @@ class _SessionSheetState extends State<SessionSheet> {
               Text(
                 widget.room.name,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                 ),
@@ -219,20 +222,21 @@ class _SessionSheetState extends State<SessionSheet> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
+        color: AppColors.bg,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: _cardBorder),
       ),
       child: Row(
         children: [
-          const Icon(Icons.calendar_today_outlined, color: _textGrey, size: 16),
+          const Icon(Icons.calendar_today_outlined, color: _primary, size: 16),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               ReservationDates.fullDate(widget.date),
               style: const TextStyle(
-                color: Colors.white,
+                color: _textPrimary,
                 fontSize: 13.5,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
@@ -240,7 +244,7 @@ class _SessionSheetState extends State<SessionSheet> {
             const Text(
               'Hari Ini',
               style: TextStyle(
-                color: Colors.white,
+                color: _primary,
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
               ),
@@ -270,10 +274,10 @@ class _SessionSheetState extends State<SessionSheet> {
     final isBooked = !session.isAvailable;
     final isSelected = _selectedIndex == index;
 
-    final Color borderColor = isSelected ? Colors.white : _cardBorder;
+    final Color borderColor = isSelected ? _primary : _cardBorder;
     final Color dotColor = isBooked
         ? _subGrey
-        : (isSelected ? Colors.white : _green);
+        : (isSelected ? _primary : _green);
 
     final String statusText = isBooked
         ? 'Sudah Direservasi'
@@ -290,7 +294,7 @@ class _SessionSheetState extends State<SessionSheet> {
         ],
       );
     } else if (isSelected) {
-      trailing = const Icon(Icons.check, color: Colors.white, size: 20);
+      trailing = const Icon(Icons.check, color: _primary, size: 20);
     } else {
       trailing = const Text(
         'Pilih',
@@ -310,6 +314,7 @@ class _SessionSheetState extends State<SessionSheet> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
+            color: isSelected ? AppColors.subtle : AppColors.bg,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: borderColor, width: isSelected ? 1.5 : 1),
           ),
@@ -331,7 +336,7 @@ class _SessionSheetState extends State<SessionSheet> {
                     Text(
                       session.timeRange,
                       style: TextStyle(
-                        color: isBooked ? _subGrey : Colors.white,
+                        color: isBooked ? _subGrey : _textPrimary,
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
                         decoration: isBooked
@@ -344,7 +349,7 @@ class _SessionSheetState extends State<SessionSheet> {
                     Text(
                       '${session.label} · $statusText',
                       style: TextStyle(
-                        color: isSelected ? Colors.white : _textGrey,
+                        color: isSelected ? _primary : _textGrey,
                         fontSize: 12,
                       ),
                     ),
@@ -378,7 +383,7 @@ class _SessionSheetState extends State<SessionSheet> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Color(0xFFCBD5E1),
+                    color: _textPrimary,
                     fontSize: 12,
                   ),
                 ),
@@ -411,31 +416,44 @@ class _SessionSheetState extends State<SessionSheet> {
         children: [
           Expanded(
             flex: 2,
-            child: TextButton(
+            child: OutlinedButton(
               onPressed: _close,
-              child: const Text(
-                'Batal',
-                style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _textPrimary,
+                side: const BorderSide(color: _cardBorder),
+                minimumSize: const Size(0, 44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
+              child: const Text('Batal', style: TextStyle(fontSize: 14)),
             ),
           ),
+          const SizedBox(width: 10),
           Expanded(
             flex: 3,
-            child: TextButton(
+            child: ElevatedButton(
               onPressed: _close,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _primary,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
               child: const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
                     'Konfirmasi Sesi',
                     style: TextStyle(
-                      color: Colors.white,
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   SizedBox(width: 6),
-                  Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 16),
+                  Icon(Icons.arrow_forward_rounded, size: 16),
                 ],
               ),
             ),

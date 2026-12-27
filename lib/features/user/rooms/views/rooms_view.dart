@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/data/dummy/room_dummy.dart';
 import 'package:library_mobile/data/models/room_model.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
@@ -14,11 +15,12 @@ class RoomsView extends StatefulWidget {
 }
 
 class _RoomsViewState extends State<RoomsView> {
-  // Skema warna dark mode aplikasi
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _textGrey = Color(0xFF8E9BAE);
+  // Skema warna Soft Daylight Academic
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
 
   // Kategori ruangan yang sedang dipilih
   String _selectedCategory = RoomDummy.categories.first;
@@ -61,7 +63,7 @@ class _RoomsViewState extends State<RoomsView> {
         ),
         // Tombol kembali ke halaman beranda
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: const Icon(Icons.arrow_back, color: _textPrimary),
           onPressed: () {
             if (Navigator.canPop(context)) Navigator.pop(context);
           },
@@ -69,7 +71,7 @@ class _RoomsViewState extends State<RoomsView> {
         title: const Text(
           'Daftar Ruangan',
           style: TextStyle(
-            color: Colors.white,
+            color: _textPrimary,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),
@@ -131,7 +133,7 @@ class _RoomsViewState extends State<RoomsView> {
               room.imageAsset,
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => Container(
-                color: const Color(0xFF1E2D4A),
+                color: AppColors.subtle,
                 child: const Icon(
                   Icons.meeting_room_outlined,
                   color: _textGrey,
@@ -166,7 +168,7 @@ class _RoomsViewState extends State<RoomsView> {
                 Text(
                   room.name,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: _textPrimary,
                     fontSize: 16.5,
                     fontWeight: FontWeight.bold,
                   ),

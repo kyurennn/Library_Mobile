@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/app/config/routes.dart';
@@ -21,14 +22,16 @@ class HomeView extends StatelessWidget {
 
   const HomeView({super.key, this.onProfileTap});
 
-  // Skema warna dark mode
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _green = Color(0xFF10B981);
-  static const Color _gold = Color(0xFFFBBF24);
-  static const Color _textGrey = Color(0xFF8E9BAE);
+  // Skema warna Soft Daylight Academic
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _cyan = AppColors.primary;
+  static const Color _accent = AppColors.accent;
+  static const Color _green = AppColors.success;
+  static const Color _gold = AppColors.warning;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
 
   // Daftar agenda kabar & acara (data bersama dengan halaman Kabar & Acara)
   static const List<EventItem> _events = EventDummy.events;
@@ -129,10 +132,13 @@ class HomeView extends StatelessWidget {
                       child: Image.asset(
                         'assets/images/profile_avatar.jpg',
                         fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const Icon(
-                          Icons.person,
-                          color: Colors.white,
-                          size: 26,
+                        errorBuilder: (_, _, _) => const ColoredBox(
+                          color: AppColors.subtle,
+                          child: Icon(
+                            Icons.person,
+                            color: _cyan,
+                            size: 26,
+                          ),
                         ),
                       ),
                     ),
@@ -147,7 +153,7 @@ class HomeView extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: _textPrimary,
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 0.2,
@@ -200,7 +206,7 @@ class HomeView extends StatelessWidget {
                       width: 8,
                       height: 8,
                       decoration: const BoxDecoration(
-                        color: Color(0xFFFF3B30),
+                        color: AppColors.danger,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -221,7 +227,7 @@ class HomeView extends StatelessWidget {
         const Text(
           'Service',
           style: TextStyle(
-            color: Colors.white,
+            color: _textPrimary,
             fontSize: 18,
             fontWeight: FontWeight.bold,
           ),
@@ -256,26 +262,20 @@ class HomeView extends StatelessWidget {
               width: 58,
               height: 58,
               decoration: BoxDecoration(
-                color: _cyan,
+                color: AppColors.subtle,
                 borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: _cyan.withValues(alpha: 0.35),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
+                border: Border.all(color: _cardBorder),
               ),
-              child: Icon(item.icon, color: Colors.white, size: 28),
+              child: Icon(item.icon, color: _cyan, size: 28),
             ),
             const SizedBox(height: 8),
             Text(
               item.label,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                color: Colors.white,
+                color: _textPrimary,
                 fontSize: 12,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
@@ -315,7 +315,7 @@ class HomeView extends StatelessWidget {
               child: Text(
                 'Pinjaman Aktif (${vm.activeLoanCount})',
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
                 ),
@@ -366,7 +366,11 @@ class HomeView extends StatelessWidget {
                 ),
                 title: const Text(
                   'Reservasi Buku',
-                  style: TextStyle(color: Colors.white, fontSize: 14),
+                  style: TextStyle(
+                    color: _textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -411,7 +415,7 @@ class HomeView extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
                 ),
@@ -457,7 +461,7 @@ class HomeView extends StatelessWidget {
         const Text(
           'Peta & Fasilitas',
           style: TextStyle(
-            color: Colors.white,
+            color: _textPrimary,
             fontSize: 18,
             fontWeight: FontWeight.bold,
           ),
@@ -476,7 +480,7 @@ class HomeView extends StatelessWidget {
                 height: 190,
                 width: double.infinity,
                 decoration: const BoxDecoration(
-                  color: Color(0xFF0E1729),
+                  color: AppColors.subtle,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(15)),
                   border: Border(
                     bottom: BorderSide(color: _cardBorder, width: 1),
@@ -510,7 +514,7 @@ class HomeView extends StatelessWidget {
                         const Text(
                           'Library Map',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: _textPrimary,
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
@@ -521,10 +525,10 @@ class HomeView extends StatelessWidget {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: _green.withValues(alpha: 0.12),
+                            color: AppColors.successBg,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: _green.withValues(alpha: 0.4),
+                              color: _green.withValues(alpha: 0.35),
                               width: 1,
                             ),
                           ),
@@ -556,10 +560,10 @@ class HomeView extends StatelessWidget {
                         height: 44,
                         width: double.infinity,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF0F2644).withValues(alpha: 0.4),
+                          color: AppColors.subtle,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: _cyan.withValues(alpha: 0.5),
+                            color: _cyan.withValues(alpha: 0.35),
                             width: 1.2,
                           ),
                         ),
@@ -606,7 +610,7 @@ class HomeView extends StatelessWidget {
               child: Text(
                 'Kabar & Acara',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
@@ -657,10 +661,10 @@ class HomeView extends StatelessWidget {
                       width: 48,
                       height: 52,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0E223D),
+                        color: AppColors.subtle,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: const Color(0xFF1E3A60),
+                          color: _cardBorder,
                           width: 1,
                         ),
                       ),
@@ -695,7 +699,7 @@ class HomeView extends StatelessWidget {
                           Text(
                             event.category,
                             style: const TextStyle(
-                              color: _cyan,
+                              color: _accent,
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 0.5,
@@ -707,7 +711,7 @@ class HomeView extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: _textPrimary,
                               fontSize: 13.5,
                               fontWeight: FontWeight.bold,
                             ),
@@ -728,7 +732,7 @@ class HomeView extends StatelessWidget {
                     const SizedBox(width: 6),
                     const Icon(
                       Icons.arrow_forward_ios_rounded,
-                      color: Color(0xFF64748B),
+                      color: AppColors.textMuted,
                       size: 14,
                     ),
                   ],

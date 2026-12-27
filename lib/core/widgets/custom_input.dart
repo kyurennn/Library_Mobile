@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 
 // Komponen input teks kustom dengan label dan ikon
 class CustomInput extends StatelessWidget {
@@ -49,7 +50,7 @@ class CustomInput extends StatelessWidget {
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF334155),
+              color: AppColors.textPrimary,
             ),
           ),
           const SizedBox(height: 6),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/utils/string_extensions.dart';
@@ -20,15 +21,16 @@ class CatalogView extends StatefulWidget {
 }
 
 class _CatalogViewState extends State<CatalogView> {
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _green = Color(0xFF10B981);
-  static const Color _amber = Color(0xFFF59E0B);
-  static const Color _textGrey = Color(0xFF8E9BAE);
-  static const Color _subGrey = Color(0xFF64748B);
-  static const Color _availCyan = Color(0xFF38BDF8);
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _cyan = AppColors.primary;
+  static const Color _green = AppColors.success;
+  static const Color _amber = AppColors.warning;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
+  static const Color _subGrey = AppColors.textMuted;
+  static const Color _availCyan = AppColors.success;
 
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
@@ -120,7 +122,7 @@ class _CatalogViewState extends State<CatalogView> {
                       const Text(
                         'Filter & Urutkan',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: _textPrimary,
                           fontSize: 17,
                           fontWeight: FontWeight.bold,
                         ),
@@ -155,7 +157,7 @@ class _CatalogViewState extends State<CatalogView> {
                       title: const Text(
                         'Hanya buku tersedia',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: _textPrimary,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -190,7 +192,7 @@ class _CatalogViewState extends State<CatalogView> {
                         backgroundColor: _bg,
                         side: BorderSide(color: active ? _cyan : _cardBorder),
                         labelStyle: TextStyle(
-                          color: active ? _bg : Colors.white,
+                          color: active ? Colors.white : _textPrimary,
                           fontWeight:
                               active ? FontWeight.bold : FontWeight.w500,
                           fontSize: 12.5,
@@ -210,7 +212,7 @@ class _CatalogViewState extends State<CatalogView> {
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _cyan,
-                        foregroundColor: _bg,
+                        foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -252,7 +254,7 @@ class _CatalogViewState extends State<CatalogView> {
           elevation: 0,
           scrolledUnderElevation: 0,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: Colors.white, size: 24),
+            icon: const Icon(Icons.arrow_back, color: _textPrimary, size: 24),
             tooltip: 'Kembali ke Beranda',
             onPressed: _navigateBackToHome,
           ),
@@ -260,7 +262,7 @@ class _CatalogViewState extends State<CatalogView> {
           title: const Text(
             'Katalog Buku',
             style: TextStyle(
-              color: Colors.white,
+              color: _textPrimary,
               fontSize: 18,
               fontWeight: FontWeight.bold,
             ),
@@ -268,7 +270,7 @@ class _CatalogViewState extends State<CatalogView> {
           actions: [
             IconButton(
               tooltip: 'Muat ulang katalog',
-              icon: const Icon(Icons.refresh_rounded, color: Colors.white, size: 22),
+              icon: const Icon(Icons.refresh_rounded, color: _textPrimary, size: 22),
               onPressed: vm.isLoading ? null : () => vm.refresh(),
             ),
             const SizedBox(width: 4),
@@ -298,7 +300,7 @@ class _CatalogViewState extends State<CatalogView> {
                         const Text(
                           'Temukan bacaanmu',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: _textPrimary,
                             fontSize: 22,
                             fontWeight: FontWeight.bold,
                           ),
@@ -398,7 +400,7 @@ class _CatalogViewState extends State<CatalogView> {
           Expanded(
             child: Text(
               vm.errorMessage!,
-              style: const TextStyle(color: Colors.white, fontSize: 12),
+              style: const TextStyle(color: _textPrimary, fontSize: 12),
             ),
           ),
           TextButton(
@@ -434,7 +436,7 @@ class _CatalogViewState extends State<CatalogView> {
       ),
       child: TextField(
         controller: _searchController,
-        style: const TextStyle(color: Colors.white, fontSize: 14),
+        style: const TextStyle(color: _textPrimary, fontSize: 14),
         cursorColor: _cyan,
         autocorrect: false,
         textInputAction: TextInputAction.search,
@@ -536,7 +538,7 @@ class _CatalogViewState extends State<CatalogView> {
         const Text(
           'Pilihan pustakawan',
           style: TextStyle(
-            color: Colors.white,
+            color: _textPrimary,
             fontSize: 18,
             fontWeight: FontWeight.bold,
           ),
@@ -581,7 +583,7 @@ class _CatalogViewState extends State<CatalogView> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: _textPrimary,
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
                       ),
@@ -621,7 +623,7 @@ class _CatalogViewState extends State<CatalogView> {
                             Text(
                               'Lihat buku',
                               style: TextStyle(
-                                color: Color(0xFF0B132B),
+                                color: Colors.white,
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -629,7 +631,7 @@ class _CatalogViewState extends State<CatalogView> {
                             SizedBox(width: 6),
                             Icon(
                               Icons.arrow_forward_rounded,
-                              color: Color(0xFF0B132B),
+                              color: Colors.white,
                               size: 15,
                             ),
                           ],
@@ -658,7 +660,7 @@ class _CatalogViewState extends State<CatalogView> {
             const Text(
               'Jelajahi koleksi',
               style: TextStyle(
-                color: Colors.white,
+                color: _textPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
               ),
@@ -721,7 +723,7 @@ class _CatalogViewState extends State<CatalogView> {
           Text(
             label,
             style: TextStyle(
-              color: isSelected ? _cyan : Colors.white,
+              color: isSelected ? _cyan : _textPrimary,
               fontSize: 13,
               fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
             ),
@@ -774,7 +776,7 @@ class _CatalogViewState extends State<CatalogView> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              color: Colors.white,
+              color: _textPrimary,
               fontSize: 14.5,
               fontWeight: FontWeight.bold,
             ),
@@ -815,7 +817,7 @@ class _CatalogViewState extends State<CatalogView> {
 
   Widget _buildPlaceholder(BookModel book) {
     return Container(
-      color: const Color(0xFF1E2D4A),
+      color: AppColors.subtle,
       padding: const EdgeInsets.all(10),
       child: Center(
         child: Column(
@@ -829,7 +831,7 @@ class _CatalogViewState extends State<CatalogView> {
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                color: Colors.white,
+                color: _textPrimary,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
               ),
@@ -894,7 +896,7 @@ class _CatalogViewState extends State<CatalogView> {
             const Text(
               'Buku tidak ditemukan',
               style: TextStyle(
-                color: Colors.white,
+                color: _textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
               ),
@@ -909,7 +911,7 @@ class _CatalogViewState extends State<CatalogView> {
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: _cyan,
-                foregroundColor: _bg,
+                foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),

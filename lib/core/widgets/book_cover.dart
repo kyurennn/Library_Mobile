@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 
 class BookCover extends StatelessWidget {
   const BookCover(this.source, {super.key, this.placeholder});
@@ -12,15 +13,15 @@ class BookCover extends StatelessWidget {
     final fallback =
         placeholder ??
         const ColoredBox(
-          color: Color(0xFF1E2D4A),
-          child: Icon(Icons.menu_book_rounded, color: Colors.white70),
+          color: AppColors.subtle,
+          child: Icon(Icons.menu_book_rounded, color: AppColors.primary),
         );
     if (cover == null || cover.isEmpty) return fallback;
 
     // Gambar The Art of War berbentuk persegi dengan latar hitam.
     final square = cover.endsWith('/ARW.jpg');
     return ColoredBox(
-      color: square ? Colors.black : const Color(0xFF131D33),
+      color: square ? Colors.black : AppColors.subtleAlt,
       child: Image(
         image: cover.startsWith('http')
             ? NetworkImage(cover)
