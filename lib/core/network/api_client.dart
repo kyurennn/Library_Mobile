@@ -104,6 +104,21 @@ class ApiClient {
     );
   }
 
+  Future<dynamic> put(
+    String url, {
+    Map<String, dynamic>? body,
+    bool requireAuth = true,
+  }) async {
+    if (requireAuth) _requireSession();
+    return _send(
+      () => _client.put(
+        Uri.parse(url),
+        headers: _buildHeaders(includeBody: body != null),
+        body: body != null ? jsonEncode(body) : null,
+      ),
+    );
+  }
+
   Future<dynamic> delete(String url, {bool requireAuth = true}) async {
     if (requireAuth) _requireSession();
     return _send(

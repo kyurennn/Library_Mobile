@@ -1,18 +1,26 @@
-import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
-import 'package:library_mobile/data/repositories/member_library.dart';
-import 'package:library_mobile/features/user/map/view_models/library_layout.dart';
+import 'package:library_mobile/data/dummy/friend_dummy.dart';
+import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/friend_model.dart';
 import 'package:library_mobile/data/models/map_model.dart';
+import 'package:library_mobile/data/services/location_service.dart';
 
 enum VisibilityFilter { all, friends }
 
-enum GpsTrackingState { off, locating, liveInLibrary, outsideRadius, simulated, manual }
+enum GpsTrackingState {
+  off,
+  locating,
+  liveInLibrary,
+  outsideRadius,
+  simulated,
+  unavailable,
+}
 
 // Mengelola status berbagi lokasi, GPS live, geofence radius perpustakaan, dan privasi
 class LocationViewModel extends ChangeNotifier {
@@ -26,6 +34,44 @@ class LocationViewModel extends ChangeNotifier {
   @visibleForTesting
   static bool disableDeviceGps = false;
 
+  // Jeda pembaruan posisi dan daftar anggota saat peta terbuka
+  static const Duration refreshInterval = Duration(seconds: 4);
+
+  LocationService? _service;
+  LocationService get service => _service ??= LocationService();
+  @visibleForTesting
+  set service(LocationService value) => _service = value;
+
+  bool _sharing = false;
+  LatLng? _devicePoint; // GPS asli terakhir (khusus login online)
+  LatLng? _serverPoint;
+  String? _manualZone;
+  List<MapZone> _serverZones = const [];
+  List<MapFloor> _serverFloors = const [];
+  List<MapPerson> _serverPeople = const [];
+  String? _errorMessage;
+  Timer? _timer;
+  Future<void> _queue = Future.value();
+  int _pendingSyncs = 0;
+  int _session = 0;
+
+  // Login anggota = semua data dari API. Mode offline tetap memakai data dummy.
+  bool get isOnline {
+    final auth = AuthSession.instance;
+    return auth.isAuthenticated && !auth.isOffline && auth.isMember;
+  }
+
+  List<MapZone> get zones => isOnline ? _serverZones : MapDummy.zones;
+  List<MapFloor> get floors => isOnline ? _serverFloors : MapDummy.floors;
+  String? get errorMessage => _errorMessage;
+
+  MapZone? zoneByName(String name) {
+    for (final zone in zones) {
+      if (zone.name == name) return zone;
+    }
+    return null;
+  }
+
   MapZone? _myZone;
   LatLng? _liveGpsPoint;
   double? _distanceMeters;
@@ -34,13 +80,12 @@ class LocationViewModel extends ChangeNotifier {
   VisibilityFilter _filter = VisibilityFilter.all;
   String? _owner;
   StreamSubscription<Position>? _positionSub;
-  int _gpsVersion = 0;
 
   MapZone? get myZone => _myZone;
   LatLng? get liveGpsPoint => _liveGpsPoint;
   double? get distanceMeters => _distanceMeters;
   GpsTrackingState get gpsState => _gpsState;
-  bool get isSharing => _gpsState != GpsTrackingState.off;
+  bool get isSharing => _sharing;
   bool get isAnonymous => _anonymous;
   VisibilityFilter get filter => _filter;
 
@@ -49,11 +94,14 @@ class LocationViewModel extends ChangeNotifier {
   // Titik yang tampil di peta: null saat berbagi mati atau berada di luar radius 50m
   LatLng? get activePoint {
     if (!isSharing || isOutsideRadius) return null;
+    if (isOnline) {
+      return _gpsState == GpsTrackingState.liveInLibrary ? _serverPoint : null;
+    }
     if (_gpsState == GpsTrackingState.liveInLibrary && _liveGpsPoint != null) {
       return _liveGpsPoint;
     }
     final zonePoint = _myZone?.point;
-    if (zonePoint == null || !LibraryLayout.isWithinLibraryRadius(zonePoint)) {
+    if (zonePoint == null || !MapDummy.isWithinLibraryRadius(zonePoint)) {
       return null;
     }
     return zonePoint;
@@ -69,10 +117,10 @@ class LocationViewModel extends ChangeNotifier {
         return 'Di luar radius 50m · Tersembunyi';
       case GpsTrackingState.locating:
         return 'Mencari sinyal GPS...';
-      case GpsTrackingState.manual:
-        return 'Check-in manual';
       case GpsTrackingState.simulated:
         return 'GPS Aktif · Area Perpustakaan';
+      case GpsTrackingState.unavailable:
+        return 'GPS tidak tersedia · Tidak dibagikan';
       case GpsTrackingState.off:
         return 'GPS Nonaktif';
     }
@@ -80,17 +128,117 @@ class LocationViewModel extends ChangeNotifier {
 
   // Ganti akun mengembalikan berbagi lokasi ke posisi mati
   void syncAccount() {
-    final current = AuthSession.instance.isOffline ? 'offline' : AuthSession.instance.accessToken;
+    final current = AuthSession.instance.currentUser?.username;
     if (current == _owner) return;
     _clear();
     _owner = current;
+    notifyListeners();
+  }
+
+  // Dipanggil saat halaman peta dibuka
+  void startLive() {
+    if (!isOnline) return;
+    _timer?.cancel();
+    _timer = Timer.periodic(refreshInterval, (_) => _requestSync());
+    if (_sharing && !disableDeviceGps) unawaited(_startGpsTracking());
+    _requestSync();
+  }
+
+  // Dipanggil saat halaman peta ditutup: berhenti mengirim posisi
+  void stopLive() {
+    _timer?.cancel();
+    _timer = null;
+    if (isOnline) _stopGpsStream();
+  }
+
+  // Lewati putaran ini kalau permintaan sebelumnya belum selesai
+  void _requestSync() {
+    if (_pendingSyncs > 0) return;
+    _enqueueSync();
+  }
+
+  // Semua permintaan diantrekan supaya DELETE tidak didahului PUT yang tertinggal
+  void _enqueueSync() {
+    final session = _session;
+    _pendingSyncs++;
+    _queue = _queue.then((_) => _sync(session)).whenComplete(() {
+      if (session == _session) _pendingSyncs--;
+    });
+  }
+
+  Future<void> _sync(int session) async {
+    if (session != _session || !isOnline) return;
+    try {
+      if (_serverZones.isEmpty) {
+        final result = await service.getZones();
+        if (session != _session) return;
+        _serverZones = [for (final item in result) item.zone];
+        _serverFloors = [for (final item in result) item.floor];
+      }
+
+      final point = _devicePoint;
+      if (_sharing && point != null) {
+        final result = await service.updateMyLocation(
+          latitude: point.latitude,
+          longitude: point.longitude,
+          isAnonymous: _anonymous,
+          zone: _manualZone,
+        );
+        if (session != _session) return;
+        if (_sharing) _applyServerResult(result);
+      }
+
+      final people = await service.getMap(
+        friendsOnly: _filter == VisibilityFilter.friends,
+      );
+      if (session != _session) return;
+      _serverPeople = people;
+      _errorMessage = null;
+    } on ApiException catch (error) {
+      if (session != _session) return;
+      _errorMessage = error.statusCode == 404
+          ? 'Fitur peta belum aktif di server.'
+          : error.message;
+    }
+    notifyListeners();
+  }
+
+  void _applyServerResult(Map<String, dynamic> result) {
+    _distanceMeters = (result['distanceMeters'] as num).toDouble();
+    if (result['insideRadius'] != true) {
+      _serverPoint = null;
+      _myZone = null;
+      _gpsState = GpsTrackingState.outsideRadius;
+      return;
+    }
+    _serverPoint = LatLng(
+      (result['latitude'] as num).toDouble(),
+      (result['longitude'] as num).toDouble(),
+    );
+    _myZone = zoneByName(result['zone'] as String);
+    _gpsState = GpsTrackingState.liveInLibrary;
+  }
+
+  void _deleteFromServer() {
+    _queue = _queue.then((_) async {
+      if (!isOnline) return;
+      try {
+        await service.deleteMyLocation();
+      } on ApiException catch (error) {
+        // Posisi tetap kedaluwarsa otomatis di server setelah 5 menit
+        _errorMessage = error.message;
+        notifyListeners();
+      }
+    });
   }
 
   void startSharing() {
-    if (!LibraryLayout.ready) return;
-    final simulate = disableDeviceGps && LibraryLayout.offline;
-    _myZone = simulate ? MapDummy.detectedZone : null;
-    _gpsState = simulate ? GpsTrackingState.simulated : GpsTrackingState.locating;
+    _sharing = true;
+    // Online: posisi hanya berasal dari GPS asli, tanpa zona simulasi
+    if (!isOnline) _myZone = _myZone ?? MapDummy.detectedZone;
+    _gpsState = disableDeviceGps && !isOnline
+        ? GpsTrackingState.simulated
+        : GpsTrackingState.locating;
     notifyListeners();
 
     if (!disableDeviceGps) {
@@ -100,6 +248,11 @@ class LocationViewModel extends ChangeNotifier {
 
   void stopSharing() {
     _stopGpsStream();
+    _sharing = false;
+    _devicePoint = null;
+    _serverPoint = null;
+    _manualZone = null;
+    if (isOnline) _deleteFromServer();
     _myZone = null;
     _liveGpsPoint = null;
     _distanceMeters = null;
@@ -107,33 +260,42 @@ class LocationViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void checkIn(MapZone zone) {
-    _stopGpsStream();
+  // Mengembalikan pesan kesalahan bila check-in ditolak
+  String? checkIn(MapZone zone) {
+    if (isOnline) {
+      if (_devicePoint == null) return 'Posisi GPS belum terbaca.';
+      if (isOutsideRadius) return 'Check-in hanya bisa dalam radius 50m.';
+      _manualZone = zone.name;
+      _enqueueSync();
+      return null;
+    }
+    _sharing = true;
     _myZone = zone;
     _liveGpsPoint = null;
     _distanceMeters = null;
-    _gpsState = GpsTrackingState.manual;
+    _gpsState = GpsTrackingState.simulated;
     notifyListeners();
+    return null;
   }
 
   void setAnonymous(bool value) {
     _anonymous = value;
     notifyListeners();
+    if (isOnline) _enqueueSync();
   }
 
   void setFilter(VisibilityFilter value) {
     _filter = value;
     notifyListeners();
+    if (isOnline) _enqueueSync();
   }
 
   Future<void> _startGpsTracking() async {
     _stopGpsStream();
-    final version = _gpsVersion;
     try {
       final enabled = await Geolocator.isLocationServiceEnabled();
-      if (version != _gpsVersion) return;
       if (!enabled || !isSharing) {
-        _onGpsUnavailable(version);
+        _fallbackToSimulated();
         return;
       }
 
@@ -141,11 +303,11 @@ class LocationViewModel extends ChangeNotifier {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
-      if (version != _gpsVersion || !isSharing) return;
+      if (!isSharing) return;
 
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        _onGpsUnavailable(version);
+        _fallbackToSimulated();
         return;
       }
 
@@ -155,7 +317,7 @@ class LocationViewModel extends ChangeNotifier {
           timeLimit: Duration(seconds: 10),
         ),
       );
-      if (version != _gpsVersion || !isSharing) return;
+      if (!isSharing) return;
       _applyPosition(initial);
 
       _positionSub = Geolocator.getPositionStream(
@@ -165,10 +327,10 @@ class LocationViewModel extends ChangeNotifier {
         ),
       ).listen(
         _applyPosition,
-        onError: (_) => _onGpsUnavailable(version),
+        onError: (_) => _fallbackToSimulated(),
       );
     } catch (_) {
-      _onGpsUnavailable(version);
+      _fallbackToSimulated();
     }
   }
 
@@ -178,16 +340,35 @@ class LocationViewModel extends ChangeNotifier {
     final meters = Geolocator.distanceBetween(
       latitude,
       longitude,
-      LibraryLayout.libraryCenter.latitude,
-      LibraryLayout.libraryCenter.longitude,
+      MapDummy.libraryCenter.latitude,
+      MapDummy.libraryCenter.longitude,
     );
     _distanceMeters = meters;
 
+    if (isOnline) {
+      final first = _devicePoint == null;
+      _devicePoint = LatLng(latitude, longitude);
+      final inside = meters <= MapDummy.libraryRadiusMeters;
+      final moved =
+          inside != (_gpsState == GpsTrackingState.liveInLibrary);
+      if (!inside) {
+        _serverPoint = null;
+        _myZone = null;
+        _gpsState = GpsTrackingState.outsideRadius;
+      } else if (_gpsState != GpsTrackingState.liveInLibrary) {
+        _gpsState = GpsTrackingState.locating;
+      }
+      notifyListeners();
+      // Kirim segera saat pertama terbaca atau saat keluar/masuk radius
+      if (first || moved) _enqueueSync();
+      return;
+    }
+
     // Jika di luar radius 50m, posisi tidak ditampilkan di peta
-    if (meters <= LibraryLayout.libraryRadiusMeters) {
+    if (meters <= MapDummy.libraryRadiusMeters) {
       final point = LatLng(latitude, longitude);
       _liveGpsPoint = point;
-      _myZone = LibraryLayout.nearestZone(point);
+      _myZone = MapDummy.nearestZone(point);
       _gpsState = GpsTrackingState.liveInLibrary;
     } else {
       _liveGpsPoint = null;
@@ -200,57 +381,67 @@ class LocationViewModel extends ChangeNotifier {
     applyCoordinates(pos.latitude, pos.longitude);
   }
 
-  void _onGpsUnavailable(int version) {
-    if (version != _gpsVersion || !isSharing) return;
-    if (!LibraryLayout.offline) {
-      stopSharing();
-      return;
-    }
-    _myZone = MapDummy.detectedZone;
+  void _fallbackToSimulated() {
+    if (!isSharing) return;
     _liveGpsPoint = null;
-    _gpsState = GpsTrackingState.simulated;
+    if (isOnline) {
+      _devicePoint = null;
+      _serverPoint = null;
+      _myZone = null;
+      _gpsState = GpsTrackingState.unavailable;
+      _deleteFromServer();
+    } else {
+      _gpsState = GpsTrackingState.simulated;
+    }
     notifyListeners();
   }
 
   void _stopGpsStream() {
-    _gpsVersion++;
     _positionSub?.cancel();
     _positionSub = null;
   }
 
   // Daftar anggota yang sedang berbagi lokasi di area perpustakaan
   List<MapPerson> visiblePeople([String query = '']) {
+    final q = query.trim().toLowerCase();
+    bool matches(MapPerson p) =>
+        q.isEmpty ||
+        p.name.toLowerCase().contains(q) ||
+        p.zone.toLowerCase().contains(q);
+
+    if (isOnline) {
+      return _serverPeople
+          .where((p) => _filter == VisibilityFilter.all || p.isFriend)
+          .where(matches)
+          .toList();
+    }
+
     final sources = <FriendModel>[
-      ...MemberLibrary.instance.friends,
+      ...FriendDummy.friends,
       if (_filter == VisibilityFilter.all) ...[
-        ...MemberLibrary.instance.requests,
-        ...MemberLibrary.instance.directory,
+        ...FriendDummy.requests,
+        ...FriendDummy.directory,
       ],
     ];
-    final q = query.trim().toLowerCase();
 
     return [
       for (final member in sources)
         if (member.isOnline && _isMemberInRadius(member.zone))
           _toPerson(member),
-    ].where((p) {
-      return q.isEmpty ||
-          p.name.toLowerCase().contains(q) ||
-          p.zone.toLowerCase().contains(q);
-    }).toList();
+    ].where(matches).toList();
   }
 
   bool _isMemberInRadius(String zoneName) {
-    final zone = LibraryLayout.zoneByName(zoneName);
+    final zone = MapDummy.zoneByName(zoneName);
     if (zone == null) return false;
-    return LibraryLayout.isWithinLibraryRadius(zone.point);
+    return MapDummy.isWithinLibraryRadius(zone.point);
   }
 
   MapPerson _toPerson(FriendModel member) {
     final isFriend = member.status == FriendStatus.accepted;
     // Teman melihat nama asli; anggota lain bisa tampil anonim
     final anonymous =
-        LibraryLayout.offline && !isFriend && MapDummy.anonymousMemberIds.contains(member.id);
+        !isFriend && MapDummy.anonymousMemberIds.contains(member.id);
 
     return MapPerson(
       name: anonymous ? 'Anonim' : member.name,
@@ -262,6 +453,19 @@ class LocationViewModel extends ChangeNotifier {
 
   void _clear() {
     _stopGpsStream();
+    _timer?.cancel();
+    _timer = null;
+    _session++;
+    _pendingSyncs = 0;
+    _queue = Future.value();
+    _sharing = false;
+    _devicePoint = null;
+    _serverPoint = null;
+    _manualZone = null;
+    _serverZones = const [];
+    _serverFloors = const [];
+    _serverPeople = const [];
+    _errorMessage = null;
     _myZone = null;
     _liveGpsPoint = null;
     _distanceMeters = null;

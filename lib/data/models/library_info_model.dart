@@ -1,5 +1,3 @@
-import 'package:library_mobile/data/models/map_model.dart';
-
 // Model informasi profil & kontak Open Library Telkom University
 class LibraryInfo {
   final String name;
@@ -16,7 +14,6 @@ class LibraryInfo {
   final double latitude;
   final double longitude;
   final double radiusMeters;
-  final List<MapZone> zones;
 
   const LibraryInfo({
     required this.name,
@@ -33,7 +30,6 @@ class LibraryInfo {
     required this.latitude,
     required this.longitude,
     required this.radiusMeters,
-    this.zones = const [],
   });
 
   // Data cadangan hanya dipakai untuk mode offline
@@ -64,14 +60,7 @@ class LibraryInfo {
         .where((e) => e.isNotEmpty)
         .toList();
 
-    final zones = (json['zones'] as List? ?? const []).cast<Map<String, dynamic>>();
     return LibraryInfo(
-      zones: zones.map((z) => MapZone(
-        name: z['name'] as String,
-        tab: z['tab'] as String?,
-        latitude: (z['latitude'] as num).toDouble(),
-        longitude: (z['longitude'] as num).toDouble(),
-      )).toList(),
       name: json['name'] as String,
       subtitle: json['subtitle'] as String,
       code: json['code'] as String,

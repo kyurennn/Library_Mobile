@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:library_mobile/app/config/theme.dart';
-import 'package:library_mobile/features/user/map/view_models/library_layout.dart';
+import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
 import 'package:library_mobile/features/user/map/widgets/friend_avatar.dart';
 
@@ -111,12 +111,12 @@ class _CampusMapState extends State<CampusMap>
           Positioned.fill(
             child: FlutterMap(
               mapController: widget.controller,
-              options: MapOptions(
-                initialCenter: LibraryLayout.libraryCenter,
+              options: const MapOptions(
+                initialCenter: MapDummy.libraryCenter,
                 initialZoom: CampusMap.defaultZoom,
                 minZoom: CampusMap.minZoom,
                 maxZoom: CampusMap.maxZoom,
-                interactionOptions: const InteractionOptions(
+                interactionOptions: InteractionOptions(
                   flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                 ),
               ),
@@ -131,8 +131,8 @@ class _CampusMapState extends State<CampusMap>
                 CircleLayer(
                   circles: [
                     CircleMarker(
-                      point: LibraryLayout.libraryCenter,
-                      radius: LibraryLayout.libraryRadiusMeters,
+                      point: MapDummy.libraryCenter,
+                      radius: MapDummy.libraryRadiusMeters,
                       useRadiusInMeter: true,
                       color: _accent.withValues(alpha: isDark ? 0.14 : 0.12),
                       borderColor: _accent.withValues(alpha: 0.75),
@@ -261,7 +261,7 @@ class _CampusMapState extends State<CampusMap>
 
   Marker _buildLibraryMarker() {
     return Marker(
-      point: LibraryLayout.libraryCenter,
+      point: MapDummy.libraryCenter,
       width: 148,
       height: 54,
       child: Column(
@@ -339,15 +339,16 @@ class _CampusMapState extends State<CampusMap>
     final markers = <Marker>[];
 
     for (final person in widget.people) {
-      final zone = LibraryLayout.zoneByName(person.zone);
-      if (zone == null || !LibraryLayout.isWithinLibraryRadius(zone.point)) continue;
-      final index = used.update(zone.name, (v) => v + 1, ifAbsent: () => 1) - 1;
+      final dummyZone = MapDummy.zoneByName(person.zone);
+      final latitude = person.latitude ?? dummyZone?.latitude;
+      final longitude = person.longitude ?? dummyZone?.longitude;
+      if (latitude == null || longitude == null) continue;
+      if (!MapDummy.isWithinLibraryRadius(LatLng(latitude, longitude))) continue;
+      final index =
+          used.update(person.zone, (v) => v + 1, ifAbsent: () => 1) - 1;
       final lngOffset = index * 0.00010 * (index.isEven ? 1 : -1);
       final latOffset = (index ~/ 2) * 0.00007;
-      final point = LatLng(
-        zone.latitude + latOffset,
-        zone.longitude + lngOffset,
-      );
+      final point = LatLng(latitude + latOffset, longitude + lngOffset);
 
       markers.add(
         Marker(

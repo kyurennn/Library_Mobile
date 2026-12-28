@@ -4,10 +4,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
-import 'package:library_mobile/core/widgets/member_avatar.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
-import 'package:library_mobile/data/repositories/member_library.dart';
-import 'package:library_mobile/features/user/map/view_models/library_layout.dart';
+import 'package:library_mobile/data/dummy/friend_dummy.dart';
+import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
@@ -40,22 +39,29 @@ class _MapViewState extends State<MapView> {
   final ScrollController _scrollController = ScrollController();
   final MapController _mapController = MapController();
 
-  int _floorIndex = 2;
+  int _floorIndex = MapDummy.defaultFloorIndex;
   String _query = '';
   LiveMapStyle _mapStyle = LiveMapStyle.standard;
   bool _navigating = false;
 
-  MapFloor get _floor => LibraryLayout.floors[_floorIndex.clamp(0, LibraryLayout.floors.length - 1)];
+  // Kosong selama zona dari server belum termuat
+  MapFloor? get _floor {
+    final floors = _location.floors;
+    return floors.isEmpty
+        ? null
+        : floors[_floorIndex.clamp(0, floors.length - 1)];
+  }
 
   @override
   void initState() {
     super.initState();
     _location.syncAccount();
-    if (!LibraryLayout.ready) MemberLibrary.instance.loadInfo();
+    _location.startLive();
   }
 
   @override
   void dispose() {
+    _location.stopLive();
     _search.dispose();
     _scrollController.dispose();
     _mapController.dispose();
@@ -66,24 +72,24 @@ class _MapViewState extends State<MapView> {
   MapZone? get _searchedZone {
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return null;
-    for (final zone in LibraryLayout.zones) {
+    for (final zone in _location.zones) {
       if (zone.name.toLowerCase().contains(q)) return zone;
     }
     return null;
   }
 
-  MapZone get _targetZone {
+  MapZone? get _targetZone {
+    final floor = _floor;
     return _searchedZone ??
-        LibraryLayout.zoneByName(_floor.zoneName) ??
-        LibraryLayout.zones.first;
+        (floor == null ? null : _location.zoneByName(floor.zoneName));
   }
 
   List<LatLng> get _activeRoutePoints {
     if (!_navigating) return const [];
-    final start = _location.activePoint ??
-        (LibraryLayout.offline ? LibraryLayout.zones[1].point : LibraryLayout.libraryCenter);
-    final end = _targetZone.point;
-    if (start == end) return const [];
+    // Tanpa posisi sendiri, rute dimulai dari titik pusat gedung
+    final start = _location.activePoint ?? MapDummy.libraryCenter;
+    final end = _targetZone?.point;
+    if (end == null || start == end) return const [];
     return [start, end];
   }
 
@@ -96,7 +102,7 @@ class _MapViewState extends State<MapView> {
   }
 
   void _focusLibrary() {
-    _moveCamera(LibraryLayout.libraryCenter, zoom: CampusMap.defaultZoom);
+    _moveCamera(MapDummy.libraryCenter, zoom: CampusMap.defaultZoom);
   }
 
   void _toggleMapStyle() {
@@ -116,7 +122,7 @@ class _MapViewState extends State<MapView> {
     final q = value.trim().toLowerCase();
     final floor = q.isEmpty
         ? -1
-        : LibraryLayout.floors.indexWhere(
+        : _location.floors.indexWhere(
             (f) => f.zoneName.toLowerCase().contains(q),
           );
     setState(() {
@@ -143,14 +149,12 @@ class _MapViewState extends State<MapView> {
           'Bagikan lokasimu?',
           style: TextStyle(color: _textPrimary, fontSize: 17, fontWeight: FontWeight.bold),
         ),
-        content: Text(
-          !LibraryLayout.offline
-              ? 'Peta memakai GPS perangkat untuk menunjukkan posisimu di area perpustakaan. Koordinat tidak dikirim ke anggota lain.'
-              : 'Anggota lain hanya dapat melihat posisimu saat berada di area '
+        content: const Text(
+          'Anggota lain hanya dapat melihat posisimu saat berada di area '
           'Open Library Telkom University (radius 50m). Jika kamu berada di '
           'luar radius, posisimu otomatis disembunyikan. Kamu juga bisa '
           'memilih tampil anonim dan mematikannya kapan saja.',
-          style: const TextStyle(color: _textGrey, height: 1.4),
+          style: TextStyle(color: _textGrey, height: 1.4),
         ),
         actions: [
           TextButton(
@@ -210,7 +214,7 @@ class _MapViewState extends State<MapView> {
                   ),
                 ),
               ),
-              for (final zone in LibraryLayout.zones)
+              for (final zone in _location.zones)
                 ListTile(
                   leading: const Icon(Icons.place_outlined, color: _cyan),
                   title: Text(
@@ -228,7 +232,11 @@ class _MapViewState extends State<MapView> {
       ),
     );
     if (!mounted || zone == null) return;
-    _location.checkIn(zone);
+    final error = _location.checkIn(zone);
+    if (error != null) {
+      _notify(error);
+      return;
+    }
     _moveCamera(zone.point, zoom: 18.2);
     _notify('Check-in di ${zone.name}');
   }
@@ -250,17 +258,22 @@ class _MapViewState extends State<MapView> {
   }
 
   void _toggleNavigation() {
+    final target = _targetZone;
+    if (target == null) {
+      _notify('Daftar zona belum termuat.');
+      return;
+    }
     setState(() => _navigating = !_navigating);
     if (_navigating) {
-      _moveCamera(_targetZone.point, zoom: 18.0);
-      _notify('Menampilkan rute ke ${_targetZone.name}');
+      _moveCamera(target.point, zoom: 18.0);
+      _notify('Menampilkan rute ke ${target.name}');
     } else {
       _notify('Navigasi rute dihentikan.');
     }
   }
 
   void _focusPerson(MapPerson person) {
-    final zone = LibraryLayout.zoneByName(person.zone);
+    final zone = _location.zoneByName(person.zone);
     if (zone == null) return;
     _moveCamera(zone.point, zoom: 18.4);
     _notify('${person.name} · ${person.zone}');
@@ -282,28 +295,6 @@ class _MapViewState extends State<MapView> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: MemberLibrary.instance,
-      builder: (context, _) {
-        if (LibraryLayout.ready) return _map(context);
-        final library = MemberLibrary.instance;
-        return Scaffold(
-          appBar: AppBar(title: const Text('Peta perpustakaan')),
-          body: Center(
-            child: library.info == null && library.infoError == null
-                ? const CircularProgressIndicator()
-                : TextButton.icon(
-                    onPressed: library.loadInfo,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Denah belum tersedia. Coba lagi'),
-                  ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _map(BuildContext context) {
     return PrimaryScrollController(
       controller: _scrollController,
       child: Scaffold(
@@ -329,7 +320,7 @@ class _MapViewState extends State<MapView> {
             const Divider(color: _cardBorder, height: 1),
             Expanded(
               child: ListenableBuilder(
-                listenable: _location,
+                listenable: Listenable.merge([_location, FriendDummy.changes]),
                 builder: (context, _) {
                   final people = _location.visiblePeople(_query);
 
@@ -351,6 +342,16 @@ class _MapViewState extends State<MapView> {
                           _buildSearchBar(),
                           const SizedBox(height: 14),
                           _buildPrivacyCard(),
+                          if (_location.errorMessage != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              _location.errorMessage!,
+                              style: const TextStyle(
+                                color: AppColors.danger,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 14),
                           _buildFloorTabs(),
                           const SizedBox(height: 12),
@@ -371,7 +372,7 @@ class _MapViewState extends State<MapView> {
                             onFocusLibrary: _focusLibrary,
                           ),
                           const SizedBox(height: 16),
-                          _buildZoneCard(),
+                          if (_floor != null) _buildZoneCard(_floor!),
                           const SizedBox(height: 22),
                           _buildPeopleSection(people),
                           const BottomPadding(minimum: 20),
@@ -407,9 +408,9 @@ class _MapViewState extends State<MapView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      LibraryLayout.offline ? 'Berbagi Lokasi' : 'Tampilkan lokasiku',
-                      style: const TextStyle(
+                    const Text(
+                      'Berbagi Lokasi',
+                      style: TextStyle(
                         color: _textPrimary,
                         fontSize: 14.5,
                         fontWeight: FontWeight.bold,
@@ -421,7 +422,12 @@ class _MapViewState extends State<MapView> {
                           ? 'Mati. Posisimu tidak terlihat.'
                           : _location.isOutsideRadius
                               ? 'Di luar radius 50m. Posisimu disembunyikan dari peta.'
-                              : _location.myZone == null ? _location.statusChipLabel : 'Aktif di ${_location.myZone!.name}',
+                              : _location.myZone != null
+                                  ? 'Aktif di ${_location.myZone!.name}'
+                                  : _location.gpsState ==
+                                          GpsTrackingState.unavailable
+                                      ? 'GPS tidak tersedia. Posisimu tidak dibagikan.'
+                                      : 'Mencari posisimu...',
                       style: const TextStyle(color: _textGrey, fontSize: 12),
                     ),
                   ],
@@ -534,7 +540,16 @@ class _MapViewState extends State<MapView> {
             shape: BoxShape.circle,
             border: Border.all(color: _cyan.withValues(alpha: 0.5), width: 1.8),
           ),
-          child: const MemberAvatar(),
+          child: ClipOval(
+            child: Image.asset(
+              'assets/images/profile_avatar.jpg',
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => const ColoredBox(
+                color: AppColors.subtle,
+                child: Icon(Icons.person, color: _cyan, size: 26),
+              ),
+            ),
+          ),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -564,13 +579,13 @@ class _MapViewState extends State<MapView> {
         ),
         ListenableBuilder(
           listenable: Listenable.merge([
-            MemberLibrary.instance,
+            FriendDummy.changes,
             NotificationsView.readIds,
           ]),
           builder: (context, _) {
             final hasUnread = catalogVm != null
                 ? NotificationsView.unreadCount(catalogVm) > 0
-                : MemberLibrary.instance.requests.isNotEmpty;
+                : FriendDummy.requests.isNotEmpty;
             return Stack(
               clipBehavior: Clip.none,
               children: [
@@ -618,12 +633,12 @@ class _MapViewState extends State<MapView> {
           },
         ),
         const SizedBox(width: 4),
-        Expanded(
+        const Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                LibraryLayout.libraryName,
+                MapDummy.libraryName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -633,7 +648,7 @@ class _MapViewState extends State<MapView> {
                 ),
               ),
               Text(
-                LibraryLayout.libraryAddress,
+                MapDummy.libraryAddress,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: _textGrey, fontSize: 11.5),
@@ -726,9 +741,9 @@ class _MapViewState extends State<MapView> {
       physics: const BouncingScrollPhysics(),
       child: Row(
         children: [
-          for (int i = 0; i < LibraryLayout.floors.length; i++) ...[
+          for (int i = 0; i < _location.floors.length; i++) ...[
             _buildFloorChip(i),
-            if (i != LibraryLayout.floors.length - 1) const SizedBox(width: 8),
+            if (i != _location.floors.length - 1) const SizedBox(width: 8),
           ],
         ],
       ),
@@ -741,7 +756,7 @@ class _MapViewState extends State<MapView> {
     return InkWell(
       onTap: () {
         setState(() => _floorIndex = index);
-        final zone = LibraryLayout.zoneByName(LibraryLayout.floors[index].zoneName);
+        final zone = _location.zoneByName(_location.floors[index].zoneName);
         if (zone != null) _moveCamera(zone.point, zoom: 18.0);
       },
       borderRadius: BorderRadius.circular(20),
@@ -755,7 +770,7 @@ class _MapViewState extends State<MapView> {
           ),
         ),
         child: Text(
-          LibraryLayout.floors[index].tabLabel,
+          _location.floors[index].tabLabel,
           style: TextStyle(
             color: selected ? Colors.white : _textGrey,
             fontSize: 13,
@@ -766,9 +781,7 @@ class _MapViewState extends State<MapView> {
     );
   }
 
-  Widget _buildZoneCard() {
-    final floor = _floor;
-
+  Widget _buildZoneCard(MapFloor floor) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -808,7 +821,7 @@ class _MapViewState extends State<MapView> {
                     const Padding(
                       padding: EdgeInsets.only(top: 1),
                       child: Icon(
-                        Icons.info_outline,
+                        Icons.volume_off_outlined,
                         color: _textGrey,
                         size: 15,
                       ),
@@ -852,7 +865,7 @@ class _MapViewState extends State<MapView> {
                 ),
               ),
               const SizedBox(height: 8),
-              if (floor.availability.isNotEmpty) Text(
+              Text(
                 floor.availability,
                 style: const TextStyle(
                   color: _green,

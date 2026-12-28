@@ -41,4 +41,8 @@ class ApiEndpoints {
   static const String savedBooks = '$baseUrl/saved-books';
   static const String friends = '$baseUrl/friends';
   static const String members = '$baseUrl/members';
+
+  static const String locationZones = '$baseUrl/locations/zones';
+  static const String myLocation = '$baseUrl/locations/me';
+  static const String locationMap = '$baseUrl/locations/map';
 }
