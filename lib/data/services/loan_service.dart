@@ -44,6 +44,14 @@ class LoanService {
     return LoanModel.fromJson(data);
   }
 
+  Future<LoanModel> payFine(int loanId, FinePaymentMethod method) async {
+    final data = await _client.patch(
+      ApiEndpoints.payFine(loanId),
+      body: {'method': method.code},
+    );
+    return LoanModel.fromJson(data as Map<String, dynamic>);
+  }
+
   Future<LoanModel> extendLoan(int loanId) async {
     final data = await _client.patch(ApiEndpoints.extendLoan(loanId));
     return LoanModel.fromJson(data as Map<String, dynamic>);

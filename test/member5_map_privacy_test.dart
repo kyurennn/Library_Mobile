@@ -1,3 +1,4 @@
+import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,7 @@ void main() {
   final location = LocationViewModel.instance;
 
   setUp(() {
+    AuthSession.instance.startOffline();
     CampusMap.debugDisableTiles = true;
     LocationViewModel.disableDeviceGps = true;
     location.reset();
@@ -19,6 +21,7 @@ void main() {
   });
 
   tearDown(() {
+    AuthSession.instance.clear();
     CampusMap.debugDisableTiles = false;
     LocationViewModel.disableDeviceGps = false;
   });

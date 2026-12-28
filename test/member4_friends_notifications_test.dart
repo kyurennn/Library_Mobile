@@ -1,3 +1,4 @@
+import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:library_mobile/app/config/routes.dart';
@@ -40,6 +41,7 @@ Widget _wrapApp(CatalogViewModel vm, Widget home) {
 }
 
 void main() {
+  tearDown(() => AuthSession.instance.clear());
   setUp(() {
     FriendDummy.reset();
     NotificationsView.resetReadState();
@@ -50,6 +52,7 @@ void main() {
   ) async {
     final vm = CatalogViewModel(repository: _StubRepository());
     await vm.ensureLoaded();
+    AuthSession.instance.startOffline();
 
     await tester.pumpWidget(_wrapApp(vm, const FriendsView()));
     await tester.pumpAndSettle();
@@ -106,6 +109,7 @@ void main() {
     );
     final vm = CatalogViewModel(repository: repo);
     await vm.ensureLoaded();
+    AuthSession.instance.startOffline();
 
     await tester.pumpWidget(_wrapApp(vm, const NotificationsView()));
     await tester.pumpAndSettle();
@@ -125,6 +129,7 @@ void main() {
   testWidgets('HomeView bell opens NotificationsView', (tester) async {
     final vm = CatalogViewModel(repository: _StubRepository());
     await vm.ensureLoaded();
+    AuthSession.instance.startOffline();
 
     await tester.pumpWidget(_wrapApp(vm, const HomeView()));
     await tester.pumpAndSettle();
@@ -137,6 +142,7 @@ void main() {
   testWidgets('ProfilePage Teman menu opens FriendsView', (tester) async {
     final vm = CatalogViewModel(repository: _StubRepository());
     await vm.ensureLoaded();
+    AuthSession.instance.startOffline();
 
     await tester.pumpWidget(_wrapApp(vm, const ProfilePage()));
     await tester.pumpAndSettle();

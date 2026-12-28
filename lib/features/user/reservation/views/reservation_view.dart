@@ -14,7 +14,7 @@ import 'package:library_mobile/features/user/reservation/widgets/reservation_his
 import 'package:library_mobile/features/user/reservation/widgets/room_card.dart';
 import 'package:library_mobile/features/user/reservation/widgets/session_sheet.dart';
 
-// Halaman Reservasi Ruangan (terhubung ke GET /api/rooms?date=... & POST/GET /api/reservations)
+// Halaman Reservasi Ruangan (terhubung ke GET /api/rooms/availability?date=... & POST/GET /api/reservations)
 class ReservationView extends StatefulWidget {
   const ReservationView({
     super.key,
@@ -46,7 +46,7 @@ class _ReservationViewState extends State<ReservationView> {
   String? _error;
 
   AuthSession get _session => widget.authSession ?? AuthSession.instance;
-  bool get _isOffline => _session.isOffline || !_session.isAuthenticated;
+  bool get _isOffline => _session.isOffline;
 
   @override
   void initState() {

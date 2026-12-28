@@ -17,7 +17,7 @@ class RoomService {
 
   Future<List<Room>> getRooms({DateTime? date}) async {
     final data = await _client.get(
-      ApiEndpoints.rooms,
+      date == null ? ApiEndpoints.rooms : ApiEndpoints.roomAvailability,
       queryParameters: date != null ? {'date': formatDateOnly(date)} : null,
     ) as Map<String, dynamic>;
 

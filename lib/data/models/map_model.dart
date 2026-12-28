@@ -32,11 +32,13 @@ class MapFriend {
 class MapZone {
   final String name;
   final double latitude;
+  final String? tab;
   final double longitude;
 
   const MapZone({
     required this.name,
     required this.latitude,
+    this.tab,
     required this.longitude,
   });
 

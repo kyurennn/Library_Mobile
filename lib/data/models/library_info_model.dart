@@ -1,3 +1,5 @@
+import 'package:library_mobile/data/models/map_model.dart';
+
 // Model informasi profil & kontak Open Library Telkom University
 class LibraryInfo {
   final String name;
@@ -14,6 +16,7 @@ class LibraryInfo {
   final double latitude;
   final double longitude;
   final double radiusMeters;
+  final List<MapZone> zones;
 
   const LibraryInfo({
     required this.name,
@@ -30,9 +33,10 @@ class LibraryInfo {
     required this.latitude,
     required this.longitude,
     required this.radiusMeters,
+    this.zones = const [],
   });
 
-  // Data cadangan hanya dipakai untuk mode offline atau saat endpoint belum ter-deploy
+  // Data cadangan hanya dipakai untuk mode offline
   static const LibraryInfo fallback = LibraryInfo(
     name: 'Open Library Telkom University',
     subtitle: 'Gedung Manterawu Lantai 5',
@@ -60,24 +64,29 @@ class LibraryInfo {
         .where((e) => e.isNotEmpty)
         .toList();
 
+    final zones = (json['zones'] as List? ?? const []).cast<Map<String, dynamic>>();
     return LibraryInfo(
-      name: (json['name'] as String?) ?? fallback.name,
-      subtitle: (json['subtitle'] as String?) ?? fallback.subtitle,
-      code: (json['code'] as String?) ?? fallback.code,
-      category: (json['category'] as String?) ?? fallback.category,
-      address: (json['address'] as String?) ?? fallback.address,
-      shortAddress: (json['shortAddress'] as String?) ??
-          (json['address'] as String?) ??
-          fallback.shortAddress,
-      openingHours: (json['openingHours'] as String?) ?? fallback.openingHours,
-      phone: (json['phone'] as String?) ?? fallback.phone,
-      email: (json['email'] as String?) ?? fallback.email,
-      facilities: facilities.isEmpty ? fallback.facilities : facilities,
-      about: (json['about'] as String?) ?? fallback.about,
-      latitude: (json['latitude'] as num?)?.toDouble() ?? fallback.latitude,
-      longitude: (json['longitude'] as num?)?.toDouble() ?? fallback.longitude,
+      zones: zones.map((z) => MapZone(
+        name: z['name'] as String,
+        tab: z['tab'] as String?,
+        latitude: (z['latitude'] as num).toDouble(),
+        longitude: (z['longitude'] as num).toDouble(),
+      )).toList(),
+      name: json['name'] as String,
+      subtitle: json['subtitle'] as String,
+      code: json['code'] as String,
+      category: json['category'] as String,
+      address: json['address'] as String,
+      shortAddress: json['shortAddress'] as String? ?? json['address'] as String,
+      openingHours: json['openingHours'] as String,
+      phone: json['phone'] as String,
+      email: json['email'] as String,
+      facilities: facilities,
+      about: json['about'] as String,
+      latitude: (json['latitude'] as num).toDouble(),
+      longitude: (json['longitude'] as num).toDouble(),
       radiusMeters:
-          (json['radiusMeters'] as num?)?.toDouble() ?? fallback.radiusMeters,
+          (json['radiusMeters'] as num).toDouble(),
     );
   }
 }

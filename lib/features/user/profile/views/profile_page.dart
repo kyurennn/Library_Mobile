@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
-import 'package:library_mobile/data/models/library_info_model.dart';
-import 'package:library_mobile/data/services/library_service.dart';
 import 'package:library_mobile/features/user/profile/widgets/member_card_tile.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
+import 'package:library_mobile/core/widgets/member_avatar.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
-import 'package:library_mobile/data/dummy/friend_dummy.dart';
+import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/data/services/auth_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/user/notifications/views/notifications_view.dart';
@@ -26,29 +24,24 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  LibraryInfo _libraryInfo = LibraryInfo.fallback;
+  final _library = MemberLibrary.instance;
 
   @override
   void initState() {
     super.initState();
-    _loadLibraryInfo();
-  }
-
-  Future<void> _loadLibraryInfo() async {
-    final session = AuthSession.instance;
-    if (session.isOffline || !session.isAuthenticated) return;
-    try {
-      final info = await LibraryService().getLibraryInfo();
-      if (mounted) setState(() => _libraryInfo = info);
-    } catch (_) {
-      // Tetap gunakan cadangan jika endpoint belum ter-deploy di server
-    }
+    _library.loadInfo();
+    _library.loadFriends();
+    if (!_library.savedLoaded) _library.loadSaved();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<CatalogViewModel>().ensureLoaded();
+    });
   }
 
   // Buka halaman lalu refresh ringkasan saat kembali (data bisa berubah)
   void _open(Widget page) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => page))
-        .then((_) => setState(() {}));
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page)).then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   Future<void> _confirmLogout() async {
@@ -76,18 +69,23 @@ class _ProfilePageState extends State<ProfilePage> {
 
     AuthService().logout();
     context.read<CatalogViewModel>().reset();
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      AppRoutes.login,
-      (route) => false,
-    );
+    Navigator.of(context)
+        .pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
   }
 
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<CatalogViewModel>();
+    return ListenableBuilder(
+      listenable: _library,
+      builder: (context, _) => _body(vm),
+    );
+  }
+
+  Widget _body(CatalogViewModel vm) {
+    final info = _library.info;
     final activeCount = vm.activeLoanCount;
     final outstandingFine = vm.outstandingFine;
-    final hasSimulation = vm.borrowings.any((item) => item.finePaidDate != null);
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -100,12 +98,7 @@ class _ProfilePageState extends State<ProfilePage> {
               // Bagian Header: Foto, Sapaan, & Ikon Notifikasi
               Row(
                 children: [
-                  const CircleAvatar(
-                    radius: 24,
-                    backgroundImage: AssetImage(
-                      'assets/images/profile_avatar.jpg',
-                    ),
-                  ),
+                  const SizedBox.square(dimension: 48, child: MemberAvatar()),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -138,10 +131,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     onPressed: () => _open(const EditProfileView()),
                   ),
                   ListenableBuilder(
-                    listenable: Listenable.merge([
-                      FriendDummy.changes,
-                      NotificationsView.readIds,
-                    ]),
+                    listenable: NotificationsView.readIds,
                     builder: (context, _) {
                       final hasUnread = NotificationsView.unreadCount(vm) > 0;
                       return Stack(
@@ -199,7 +189,7 @@ class _ProfilePageState extends State<ProfilePage> {
               _buildMenuCard(
                 icon: Icons.menu_book,
                 title: 'Daftar Peminjaman',
-                subtitle: 'Daftar peminjaman buku yang...',
+                subtitle: 'Pinjaman aktif dan pengembalian',
                 trailingInfo: vm.hasLoaded ? '$activeCount Aktif' : '-',
                 trailingColor: AppColors.primary,
                 onTap: () => _open(const BorrowingListPage()),
@@ -208,16 +198,15 @@ class _ProfilePageState extends State<ProfilePage> {
               _buildMenuCard(
                 icon: Icons.account_balance_wallet_outlined,
                 title: 'Denda',
-                subtitle: hasSimulation
-                    ? 'Termasuk simulasi pembayaran'
-                    : 'Denda yang sudah dan harus...',
+                subtitle: 'Tagihan dan riwayat pembayaran',
                 trailingInfo: !vm.hasLoaded
                     ? '-'
                     : outstandingFine == 0
                     ? 'Rp 0 (Lunas)'
                     : AppFormatters.formatCurrency(outstandingFine),
-                trailingColor:
-                    outstandingFine == 0 ? AppColors.success : AppColors.danger,
+                trailingColor: outstandingFine == 0
+                    ? AppColors.success
+                    : AppColors.danger,
                 onTap: () => _open(const FinePage()),
               ),
               const SizedBox(height: 24),
@@ -238,7 +227,9 @@ class _ProfilePageState extends State<ProfilePage> {
                     child: _buildSmallCard(
                       icon: Icons.history,
                       title: 'Riwayat Baca',
-                      subtitle: '14 judul selesai',
+                      subtitle: vm.hasLoaded
+                          ? '${vm.finishedTitleCount} judul selesai'
+                          : 'Belum dimuat',
                       onTap: () {
                         Navigator.push(
                           context,
@@ -254,7 +245,10 @@ class _ProfilePageState extends State<ProfilePage> {
                     child: _buildSmallCard(
                       icon: Icons.bookmark_outline,
                       title: 'Buku Tersimpan',
-                      subtitle: '8 daftar bacaan',
+                      subtitle:
+                          _library.savedLoaded && _library.savedError == null
+                          ? '${_library.saved.length} buku tersimpan'
+                          : 'Belum dimuat',
                       onTap: () {
                         Navigator.pushNamed(context, AppRoutes.saved);
                       },
@@ -263,22 +257,19 @@ class _ProfilePageState extends State<ProfilePage> {
                 ],
               ),
               const SizedBox(height: 12),
-              ValueListenableBuilder<int>(
-                valueListenable: FriendDummy.changes,
-                builder: (context, _, _) {
-                  final friendCount = FriendDummy.friends.length;
-                  final requestCount = FriendDummy.requests.length;
-                  return _buildMenuCard(
-                    icon: Icons.people_outline,
-                    title: 'Teman',
-                    subtitle: requestCount > 0
-                        ? '$requestCount permintaan pertemanan menunggu'
-                        : 'Daftar teman, permintaan, dan tambah teman',
-                    trailingInfo: '$friendCount Teman',
-                    trailingColor: AppColors.primary,
-                    onTap: () => Navigator.pushNamed(context, AppRoutes.friends),
-                  );
-                },
+              _buildMenuCard(
+                icon: Icons.people_outline,
+                title: 'Teman',
+                subtitle:
+                    _library.friendsError ??
+                    (_library.requests.isNotEmpty
+                        ? '${_library.requests.length} permintaan pertemanan menunggu'
+                        : 'Daftar teman, permintaan, dan tambah teman'),
+                trailingInfo: _library.friendsLoaded
+                    ? '${_library.friends.length} Teman'
+                    : '—',
+                trailingColor: AppColors.primary,
+                onTap: () => Navigator.pushNamed(context, AppRoutes.friends),
               ),
               const SizedBox(height: 24),
 
@@ -294,21 +285,29 @@ class _ProfilePageState extends State<ProfilePage> {
               const SizedBox(height: 16),
 
               // Lokasi Perpustakaan
-              _buildLocationItem(
-                name: _libraryInfo.name,
-                address: _libraryInfo.shortAddress,
-                code: _libraryInfo.code,
-                category: _libraryInfo.category,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          LibraryLocationDetailView(info: _libraryInfo),
-                    ),
-                  );
-                },
-              ),
+              if (info == null)
+                _library.infoError != null
+                    ? TextButton.icon(
+                        onPressed: _library.loadInfo,
+                        icon: const Icon(Icons.refresh),
+                        label: Text('${_library.infoError} Coba lagi'),
+                      )
+                    : const Text('Memuat informasi perpustakaan…')
+              else
+                _buildLocationItem(
+                  name: info.name,
+                  address: info.shortAddress,
+                  code: info.code,
+                  category: info.category,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => LibraryLocationDetailView(info: info),
+                      ),
+                    );
+                  },
+                ),
               const SizedBox(height: 24),
 
               // Tombol Keluar
@@ -377,8 +376,10 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 8,
+                      runSpacing: 2,
                       children: [
                         Text(
                           title,
@@ -557,7 +558,8 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Row(
+                    Wrap(
+                      spacing: 6,
                       children: [
                         Text(
                           code,
@@ -566,7 +568,6 @@ class _ProfilePageState extends State<ProfilePage> {
                             fontSize: 11,
                           ),
                         ),
-                        const SizedBox(width: 6),
                         Text(
                           '• $category',
                           style: const TextStyle(

@@ -34,16 +34,16 @@ class _LibraryLocationDetailViewState extends State<LibraryLocationDetailView> {
   static const Color _textPrimary = AppColors.textPrimary;
   static const Color _textGrey = AppColors.textSecondary;
 
-  late LibraryInfo _info;
+  LibraryInfo? _info;
   bool _loading = false;
 
   AuthSession get _session => widget.authSession ?? AuthSession.instance;
-  bool get _isOffline => _session.isOffline || !_session.isAuthenticated;
+  bool get _isOffline => _session.isOffline;
 
   @override
   void initState() {
     super.initState();
-    _info = widget.info ?? LibraryInfo.fallback;
+    _info = widget.info ?? (_isOffline ? LibraryInfo.fallback : null);
     if (widget.info == null && !_isOffline) {
       _loadInfo();
     }
@@ -100,7 +100,17 @@ class _LibraryLocationDetailViewState extends State<LibraryLocationDetailView> {
         selectedIndex: 3,
         onSelected: (index) => _onNavSelected(context, index),
       ),
-      body: Scrollbar(
+      body: info == null
+          ? Center(
+              child: _loading
+                  ? const CircularProgressIndicator()
+                  : TextButton.icon(
+                      icon: const Icon(Icons.refresh),
+                      onPressed: _loadInfo,
+                      label: const Text('Lokasi gagal dimuat. Coba lagi'),
+                    ),
+            )
+          : Scrollbar(
         child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
             16,
@@ -112,10 +122,6 @@ class _LibraryLocationDetailViewState extends State<LibraryLocationDetailView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (_loading) ...[
-                const LinearProgressIndicator(color: _cyan),
-                const SizedBox(height: 12),
-              ],
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

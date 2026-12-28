@@ -312,15 +312,11 @@ class _CatalogViewState extends State<CatalogView> {
                         ),
                         const SizedBox(height: 16),
                         _buildSearchBar(vm),
-                        if (vm.errorMessage != null) ...[
+                        if (vm.isUsingFallback)
+                          const Text(CatalogViewModel.offlineMessage, style: TextStyle(color: _amber)),
+                        if (vm.errorMessage != null && !vm.isUsingFallback) ...[
                           const SizedBox(height: 12),
                           _buildOfflineBanner(vm),
-                          if (!vm.isUsingFallback)
-                            TextButton.icon(
-                              onPressed: vm.useOfflineLibrary,
-                              icon: const Icon(Icons.cloud_off),
-                              label: const Text('Gunakan mode offline'),
-                            ),
                         ],
                         const SizedBox(height: 16),
                       ],

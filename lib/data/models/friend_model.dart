@@ -23,6 +23,19 @@ class FriendModel {
     required this.status,
   });
 
+  factory FriendModel.fromJson(Map<String, dynamic> json) => FriendModel(
+    id: (json['id'] as int).toString(),
+    name: json['name'] as String,
+    memberCode: json['memberCode'] as String? ?? '',
+    zone: 'Lokasi tidak dibagikan',
+    requestedAt: DateTime.tryParse(json['requestedAt'] as String? ?? '')?.toLocal(),
+    status: switch (json['status']) {
+      'accepted' => FriendStatus.accepted,
+      'incoming' => FriendStatus.incoming,
+      _ => FriendStatus.directory,
+    },
+  );
+
   // Adapter agar widget FriendAvatar yang sudah ada di fitur peta bisa dipakai ulang.
   MapFriend toMapFriend() {
     return MapFriend(

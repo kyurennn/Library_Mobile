@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
+import 'package:library_mobile/core/widgets/member_avatar.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/data/dummy/event_dummy.dart';
-import 'package:library_mobile/data/dummy/friend_dummy.dart';
+import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
 import 'package:library_mobile/data/models/event_model.dart';
 import 'package:library_mobile/data/services/event_service.dart';
@@ -79,7 +80,10 @@ class HomeView extends StatelessWidget {
                 const SizedBox(height: 22),
                 _buildActiveLoanCard(context),
                 const SizedBox(height: 24),
-                _buildMapCard(context),
+                ListenableBuilder(
+                  listenable: MemberLibrary.instance,
+                  builder: (context, _) => _buildMapCard(context),
+                ),
                 const SizedBox(height: 24),
                 _buildEventList(context),
                 const SizedBox(height: 28),
@@ -126,20 +130,7 @@ class HomeView extends StatelessWidget {
                         width: 1.8,
                       ),
                     ),
-                    child: ClipOval(
-                      child: Image.asset(
-                        'assets/images/profile_avatar.jpg',
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const ColoredBox(
-                          color: AppColors.subtle,
-                          child: Icon(
-                            Icons.person,
-                            color: _cyan,
-                            size: 26,
-                          ),
-                        ),
-                      ),
-                    ),
+                    child: const MemberAvatar(),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -177,7 +168,7 @@ class HomeView extends StatelessWidget {
         ),
         ListenableBuilder(
           listenable: Listenable.merge([
-            FriendDummy.changes,
+            MemberLibrary.instance,
             NotificationsView.readIds,
           ]),
           builder: (context, _) {
@@ -295,17 +286,10 @@ class HomeView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (vm.isUsingFallback) ...[
-          const Text(CatalogViewModel.offlineMessage, style: TextStyle(color: _gold)),
-          TextButton(
-            onPressed: vm.isLoading ? null : vm.refresh,
-            child: const Text('Coba kembali online'),
-          ),
-        ] else if (vm.errorMessage != null)
-          TextButton.icon(
-            onPressed: vm.useOfflineLibrary,
-            icon: const Icon(Icons.cloud_off),
-            label: const Text('Gunakan mode offline'),
+        if (vm.isUsingFallback)
+          const Text(
+            CatalogViewModel.offlineMessage,
+            style: TextStyle(color: _gold),
           ),
         Row(
           children: [
@@ -342,16 +326,18 @@ class HomeView extends StatelessWidget {
                   child: item != null
                       ? _buildLoanSummary(context, item, vm)
                       : vm.isLoading
-                          ? const LinearProgressIndicator(color: _cyan)
-                          : vm.errorMessage != null
-                              ? TextButton.icon(
-                                  onPressed: vm.refresh,
-                                  icon: const Icon(Icons.refresh),
-                                  label: const Text('Gagal memuat pinjaman. Coba lagi'),
-                                  style: TextButton.styleFrom(foregroundColor: _gold),
-                                )
-                              : const Text('Belum ada pinjaman aktif.',
-                                  style: TextStyle(color: _textGrey)),
+                      ? const LinearProgressIndicator(color: _cyan)
+                      : vm.errorMessage != null
+                      ? TextButton.icon(
+                          onPressed: vm.refresh,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Gagal memuat pinjaman. Coba lagi'),
+                          style: TextButton.styleFrom(foregroundColor: _gold),
+                        )
+                      : const Text(
+                          'Belum ada pinjaman aktif.',
+                          style: TextStyle(color: _textGrey),
+                        ),
                 ),
               ),
               const Divider(height: 1, color: _cardBorder),
@@ -374,7 +360,9 @@ class HomeView extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      vm.reservationError == null ? '${vm.myReservations.length}' : '–',
+                      vm.reservationError == null
+                          ? '${vm.myReservations.length}'
+                          : '–',
                       style: const TextStyle(color: _textGrey),
                     ),
                     const Icon(Icons.chevron_right, color: _textGrey),
@@ -443,7 +431,9 @@ class HomeView extends StatelessWidget {
         ),
         if (vm.canExtend(item))
           TextButton(
-            onPressed: vm.isSubmitting || vm.isLoading ? null : () => confirmExtendLoan(context, item),
+            onPressed: vm.isSubmitting || vm.isLoading
+                ? null
+                : () => confirmExtendLoan(context, item),
             style: TextButton.styleFrom(foregroundColor: _cyan),
             child: const Text('Perpanjang'),
           ),
@@ -453,6 +443,8 @@ class HomeView extends StatelessWidget {
 
   // Bagian kartu peta & denah perpustakaan
   Widget _buildMapCard(BuildContext context) {
+    final library = MemberLibrary.instance;
+    final info = library.info;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -474,33 +466,36 @@ class HomeView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                height: 190,
-                width: double.infinity,
-                decoration: const BoxDecoration(
-                  color: AppColors.subtle,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(15)),
-                  border: Border(
-                    bottom: BorderSide(color: _cardBorder, width: 1),
+              if (library.offline)
+                Container(
+                  height: 190,
+                  width: double.infinity,
+                  decoration: const BoxDecoration(
+                    color: AppColors.subtle,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(15),
+                    ),
+                    border: Border(
+                      bottom: BorderSide(color: _cardBorder, width: 1),
+                    ),
                   ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Image.asset(
-                  'assets/images/map/hpmap.png',
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const Center(
-                    child: Text(
-                      'Coming Soon',
-                      style: TextStyle(
-                        color: _cyan,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.8,
+                  clipBehavior: Clip.antiAlias,
+                  child: Image.asset(
+                    'assets/images/map/hpmap.png',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const Center(
+                      child: Text(
+                        'Coming Soon',
+                        style: TextStyle(
+                          color: _cyan,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.8,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
               Padding(
                 padding: const EdgeInsets.all(14.0),
                 child: Column(
@@ -509,12 +504,14 @@ class HomeView extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Library Map',
-                          style: TextStyle(
-                            color: _textPrimary,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                        Expanded(
+                          child: Text(
+                            info?.name ?? 'Lokasi perpustakaan',
+                            style: const TextStyle(
+                              color: _textPrimary,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                         Container(
@@ -531,7 +528,7 @@ class HomeView extends StatelessWidget {
                             ),
                           ),
                           child: const Text(
-                            'Open',
+                            'Peta',
                             style: TextStyle(
                               color: _green,
                               fontSize: 11,
@@ -542,9 +539,12 @@ class HomeView extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    const Text(
-                      'Temukan lokasi rak buku, auditorium acara, ruang baca dan lokasi teman.',
-                      style: TextStyle(
+                    Text(
+                      info == null
+                          ? library.infoError ??
+                                'Memuat informasi perpustakaan…'
+                          : [info.shortAddress, info.openingHours].join('\n'),
+                      style: const TextStyle(
                         color: _textGrey,
                         fontSize: 13,
                         height: 1.4,
@@ -552,7 +552,8 @@ class HomeView extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     InkWell(
-                      onTap: () => Navigator.of(context).pushNamed(AppRoutes.map),
+                      onTap: () =>
+                          Navigator.of(context).pushNamed(AppRoutes.map),
                       borderRadius: BorderRadius.circular(10),
                       child: Container(
                         height: 44,
@@ -575,7 +576,7 @@ class HomeView extends StatelessWidget {
                             ),
                             SizedBox(width: 8),
                             Text(
-                              'Open Map',
+                              'Buka Peta',
                               style: TextStyle(
                                 color: _cyan,
                                 fontSize: 13,
@@ -621,8 +622,7 @@ class _HomeEventsSectionState extends State<_HomeEventsSection> {
   bool _loading = true;
   String? _error;
 
-  bool get _isOffline =>
-      AuthSession.instance.isOffline || !AuthSession.instance.isAuthenticated;
+  bool get _isOffline => AuthSession.instance.isOffline;
 
   @override
   void initState() {
@@ -726,10 +726,7 @@ class _HomeEventsSectionState extends State<_HomeEventsSection> {
                     ),
                   ),
                 ),
-                TextButton(
-                  onPressed: _load,
-                  child: const Text('Coba Lagi'),
-                ),
+                TextButton(onPressed: _load, child: const Text('Coba Lagi')),
               ],
             ),
           )
@@ -742,9 +739,9 @@ class _HomeEventsSectionState extends State<_HomeEventsSection> {
             itemBuilder: (context, index) {
               final event = _events[index];
               return InkWell(
-                onTap: () => Navigator.of(
-                  context,
-                ).pushNamed(AppRoutes.eventDetail, arguments: event),
+                onTap: () =>
+                    Navigator.of(context)
+                        .pushNamed(AppRoutes.eventDetail, arguments: event),
                 borderRadius: BorderRadius.circular(14),
                 child: Container(
                   padding: const EdgeInsets.all(12),

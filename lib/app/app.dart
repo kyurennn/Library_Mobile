@@ -39,6 +39,9 @@ class _AppState extends State<App> {
       _initialRoute = AppRoutes.pegawai;
     }
 
+    if (_ownsVm && session.isOffline && session.isMember) {
+      _vm.enterOfflineMode();
+    }
     session.addListener(_onSessionChanged);
 
     // Ada sesi tersimpan: muat data dan segarkan profil di latar belakang

@@ -41,7 +41,7 @@ class _RoomsViewState extends State<RoomsView> {
   String? _error;
 
   AuthSession get _session => widget.authSession ?? AuthSession.instance;
-  bool get _isOffline => _session.isOffline || !_session.isAuthenticated;
+  bool get _isOffline => _session.isOffline;
 
   @override
   void initState() {

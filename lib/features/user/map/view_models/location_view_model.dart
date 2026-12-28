@@ -1,21 +1,24 @@
+import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
-import 'package:library_mobile/data/dummy/friend_dummy.dart';
-import 'package:library_mobile/data/dummy/map_dummy.dart';
+import 'package:library_mobile/data/repositories/member_library.dart';
+import 'package:library_mobile/features/user/map/view_models/library_layout.dart';
 import 'package:library_mobile/data/models/friend_model.dart';
 import 'package:library_mobile/data/models/map_model.dart';
 
 enum VisibilityFilter { all, friends }
 
-enum GpsTrackingState { off, locating, liveInLibrary, outsideRadius, simulated }
+enum GpsTrackingState { off, locating, liveInLibrary, outsideRadius, simulated, manual }
 
 // Mengelola status berbagi lokasi, GPS live, geofence radius perpustakaan, dan privasi
 class LocationViewModel extends ChangeNotifier {
-  LocationViewModel._();
+  LocationViewModel._() {
+    AuthSession.instance.addListener(syncAccount);
+  }
 
   static final LocationViewModel instance = LocationViewModel._();
 
@@ -31,12 +34,13 @@ class LocationViewModel extends ChangeNotifier {
   VisibilityFilter _filter = VisibilityFilter.all;
   String? _owner;
   StreamSubscription<Position>? _positionSub;
+  int _gpsVersion = 0;
 
   MapZone? get myZone => _myZone;
   LatLng? get liveGpsPoint => _liveGpsPoint;
   double? get distanceMeters => _distanceMeters;
   GpsTrackingState get gpsState => _gpsState;
-  bool get isSharing => _myZone != null;
+  bool get isSharing => _gpsState != GpsTrackingState.off;
   bool get isAnonymous => _anonymous;
   VisibilityFilter get filter => _filter;
 
@@ -49,7 +53,7 @@ class LocationViewModel extends ChangeNotifier {
       return _liveGpsPoint;
     }
     final zonePoint = _myZone?.point;
-    if (zonePoint == null || !MapDummy.isWithinLibraryRadius(zonePoint)) {
+    if (zonePoint == null || !LibraryLayout.isWithinLibraryRadius(zonePoint)) {
       return null;
     }
     return zonePoint;
@@ -65,6 +69,8 @@ class LocationViewModel extends ChangeNotifier {
         return 'Di luar radius 50m · Tersembunyi';
       case GpsTrackingState.locating:
         return 'Mencari sinyal GPS...';
+      case GpsTrackingState.manual:
+        return 'Check-in manual';
       case GpsTrackingState.simulated:
         return 'GPS Aktif · Area Perpustakaan';
       case GpsTrackingState.off:
@@ -74,17 +80,17 @@ class LocationViewModel extends ChangeNotifier {
 
   // Ganti akun mengembalikan berbagi lokasi ke posisi mati
   void syncAccount() {
-    final current = AuthSession.instance.currentUser?.username;
+    final current = AuthSession.instance.isOffline ? 'offline' : AuthSession.instance.accessToken;
     if (current == _owner) return;
     _clear();
     _owner = current;
   }
 
   void startSharing() {
-    _myZone = _myZone ?? MapDummy.detectedZone;
-    _gpsState = disableDeviceGps
-        ? GpsTrackingState.simulated
-        : GpsTrackingState.locating;
+    if (!LibraryLayout.ready) return;
+    final simulate = disableDeviceGps && LibraryLayout.offline;
+    _myZone = simulate ? MapDummy.detectedZone : null;
+    _gpsState = simulate ? GpsTrackingState.simulated : GpsTrackingState.locating;
     notifyListeners();
 
     if (!disableDeviceGps) {
@@ -102,10 +108,11 @@ class LocationViewModel extends ChangeNotifier {
   }
 
   void checkIn(MapZone zone) {
+    _stopGpsStream();
     _myZone = zone;
     _liveGpsPoint = null;
     _distanceMeters = null;
-    _gpsState = GpsTrackingState.simulated;
+    _gpsState = GpsTrackingState.manual;
     notifyListeners();
   }
 
@@ -121,10 +128,12 @@ class LocationViewModel extends ChangeNotifier {
 
   Future<void> _startGpsTracking() async {
     _stopGpsStream();
+    final version = _gpsVersion;
     try {
       final enabled = await Geolocator.isLocationServiceEnabled();
+      if (version != _gpsVersion) return;
       if (!enabled || !isSharing) {
-        _fallbackToSimulated();
+        _onGpsUnavailable(version);
         return;
       }
 
@@ -132,11 +141,11 @@ class LocationViewModel extends ChangeNotifier {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
-      if (!isSharing) return;
+      if (version != _gpsVersion || !isSharing) return;
 
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        _fallbackToSimulated();
+        _onGpsUnavailable(version);
         return;
       }
 
@@ -146,7 +155,7 @@ class LocationViewModel extends ChangeNotifier {
           timeLimit: Duration(seconds: 10),
         ),
       );
-      if (!isSharing) return;
+      if (version != _gpsVersion || !isSharing) return;
       _applyPosition(initial);
 
       _positionSub = Geolocator.getPositionStream(
@@ -156,10 +165,10 @@ class LocationViewModel extends ChangeNotifier {
         ),
       ).listen(
         _applyPosition,
-        onError: (_) => _fallbackToSimulated(),
+        onError: (_) => _onGpsUnavailable(version),
       );
     } catch (_) {
-      _fallbackToSimulated();
+      _onGpsUnavailable(version);
     }
   }
 
@@ -169,16 +178,16 @@ class LocationViewModel extends ChangeNotifier {
     final meters = Geolocator.distanceBetween(
       latitude,
       longitude,
-      MapDummy.libraryCenter.latitude,
-      MapDummy.libraryCenter.longitude,
+      LibraryLayout.libraryCenter.latitude,
+      LibraryLayout.libraryCenter.longitude,
     );
     _distanceMeters = meters;
 
     // Jika di luar radius 50m, posisi tidak ditampilkan di peta
-    if (meters <= MapDummy.libraryRadiusMeters) {
+    if (meters <= LibraryLayout.libraryRadiusMeters) {
       final point = LatLng(latitude, longitude);
       _liveGpsPoint = point;
-      _myZone = MapDummy.nearestZone(point);
+      _myZone = LibraryLayout.nearestZone(point);
       _gpsState = GpsTrackingState.liveInLibrary;
     } else {
       _liveGpsPoint = null;
@@ -191,14 +200,20 @@ class LocationViewModel extends ChangeNotifier {
     applyCoordinates(pos.latitude, pos.longitude);
   }
 
-  void _fallbackToSimulated() {
-    if (!isSharing) return;
+  void _onGpsUnavailable(int version) {
+    if (version != _gpsVersion || !isSharing) return;
+    if (!LibraryLayout.offline) {
+      stopSharing();
+      return;
+    }
+    _myZone = MapDummy.detectedZone;
     _liveGpsPoint = null;
     _gpsState = GpsTrackingState.simulated;
     notifyListeners();
   }
 
   void _stopGpsStream() {
+    _gpsVersion++;
     _positionSub?.cancel();
     _positionSub = null;
   }
@@ -206,10 +221,10 @@ class LocationViewModel extends ChangeNotifier {
   // Daftar anggota yang sedang berbagi lokasi di area perpustakaan
   List<MapPerson> visiblePeople([String query = '']) {
     final sources = <FriendModel>[
-      ...FriendDummy.friends,
+      ...MemberLibrary.instance.friends,
       if (_filter == VisibilityFilter.all) ...[
-        ...FriendDummy.requests,
-        ...FriendDummy.directory,
+        ...MemberLibrary.instance.requests,
+        ...MemberLibrary.instance.directory,
       ],
     ];
     final q = query.trim().toLowerCase();
@@ -226,16 +241,16 @@ class LocationViewModel extends ChangeNotifier {
   }
 
   bool _isMemberInRadius(String zoneName) {
-    final zone = MapDummy.zoneByName(zoneName);
+    final zone = LibraryLayout.zoneByName(zoneName);
     if (zone == null) return false;
-    return MapDummy.isWithinLibraryRadius(zone.point);
+    return LibraryLayout.isWithinLibraryRadius(zone.point);
   }
 
   MapPerson _toPerson(FriendModel member) {
     final isFriend = member.status == FriendStatus.accepted;
     // Teman melihat nama asli; anggota lain bisa tampil anonim
     final anonymous =
-        !isFriend && MapDummy.anonymousMemberIds.contains(member.id);
+        LibraryLayout.offline && !isFriend && MapDummy.anonymousMemberIds.contains(member.id);
 
     return MapPerson(
       name: anonymous ? 'Anonim' : member.name,
