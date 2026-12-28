@@ -17,6 +17,14 @@ class BorrowingListPage extends StatefulWidget {
 }
 
 class _BorrowingListPageState extends State<BorrowingListPage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<CatalogViewModel>().refresh();
+    });
+  }
+
   // Skema warna Soft Daylight Academic
   static const Color _bg = AppColors.bg;
   static const Color _cardBg = AppColors.card;
@@ -632,7 +640,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
                   _sheetRow(
                     'Denda',
                     item.fineStatus == FineStatus.paid
-                        ? '${AppFormatters.formatCurrency(item.fine)} (Lunas simulasi)'
+                        ? '${AppFormatters.formatCurrency(item.fine)} (Lunas)'
                         : AppFormatters.formatCurrency(item.fine),
                     valueColor:
                         item.fineStatus == FineStatus.paid ? _green : _red,

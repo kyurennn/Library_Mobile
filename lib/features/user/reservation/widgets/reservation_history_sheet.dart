@@ -48,7 +48,7 @@ class _ReservationHistorySheetState extends State<_ReservationHistorySheet> {
   String? _error;
 
   bool get _isOffline =>
-      widget.authSession.isOffline || !widget.authSession.isAuthenticated;
+      widget.authSession.isOffline;
 
   @override
   void initState() {

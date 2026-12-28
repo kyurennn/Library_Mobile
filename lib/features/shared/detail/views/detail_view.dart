@@ -7,6 +7,7 @@ import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/core/utils/string_extensions.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
 import 'package:library_mobile/data/models/book_model.dart';
+import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:provider/provider.dart';
@@ -51,6 +52,8 @@ class _DetailViewState extends State<DetailView> {
       if (!mounted) return;
       final vm = context.read<CatalogViewModel>();
       final id = _initialBook?.id;
+      final library = MemberLibrary.instance;
+      if (!library.savedLoaded) library.loadSaved();
       if (id != null && id > 0) {
         final fresh = await vm.refreshBookDetail(id);
         if (mounted && fresh != null) {
@@ -464,6 +467,29 @@ class _DetailViewState extends State<DetailView> {
         ),
       ),
       actions: [
+        if ((_freshDetail ?? _initialBook) case final BookModel book)
+          if (AuthSession.instance.isMember)
+            ListenableBuilder(
+              listenable: MemberLibrary.instance,
+              builder: (context, _) {
+                final library = MemberLibrary.instance;
+                final saved = library.contains(book.id);
+                return IconButton(
+                  tooltip: saved ? 'Hapus dari tersimpan' : 'Simpan buku',
+                  icon: Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_outline, color: _cyan),
+                  onPressed: library.updating(book.id)
+                      ? null
+                      : () async {
+                          try {
+                            await library.setSaved(book, !saved);
+                            if (mounted) _showSnack(saved ? 'Buku dihapus dari tersimpan.' : 'Buku disimpan.');
+                          } catch (_) {
+                            if (mounted) _showSnack('Gagal memperbarui buku tersimpan.', isError: true);
+                          }
+                        },
+                );
+              },
+            ),
         IconButton(
           tooltip: 'Cari buku lain',
           icon: const Icon(Icons.search, color: _textGrey, size: 24),

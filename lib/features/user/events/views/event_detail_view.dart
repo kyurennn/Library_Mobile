@@ -1,3 +1,4 @@
+import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
@@ -17,11 +18,16 @@ class EventDetailView extends StatelessWidget {
   static const Color _textGrey = AppColors.textSecondary;
 
   // Data cadangan jika halaman dibuka tanpa arguments
-  EventItem get _event => event ?? EventDummy.events.first;
 
   @override
   Widget build(BuildContext context) {
-    final e = _event;
+    final e = event ?? (AuthSession.instance.isOffline ? EventDummy.events.first : null);
+    if (e == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Detail Acara')),
+        body: const Center(child: Text('Data acara tidak tersedia.')),
+      );
+    }
     final headline = e.headline ?? e.title;
 
     return Scaffold(

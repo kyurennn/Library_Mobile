@@ -120,7 +120,7 @@ class _SessionSheetState extends State<SessionSheet> {
   String? _error;
 
   bool get _isOffline =>
-      widget.authSession.isOffline || !widget.authSession.isAuthenticated;
+      widget.authSession.isOffline;
 
   @override
   void initState() {
@@ -160,7 +160,11 @@ class _SessionSheetState extends State<SessionSheet> {
     if (!_formKey.currentState!.validate()) return;
 
     final session = widget.room.sessions[_selectedIndex!];
-    if (_isOffline || widget.room.apiId == null || session.slotId == null) {
+    if (!_isOffline && (widget.room.apiId == null || session.slotId == null)) {
+      setState(() => _error = 'Muat ulang ruangan dan pilih sesi dari server.');
+      return;
+    }
+    if (_isOffline) {
       _close(
         RoomReservationItem(
           id: 0,

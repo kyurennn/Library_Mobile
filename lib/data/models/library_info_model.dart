@@ -32,7 +32,7 @@ class LibraryInfo {
     required this.radiusMeters,
   });
 
-  // Data cadangan hanya dipakai untuk mode offline atau saat endpoint belum ter-deploy
+  // Data cadangan hanya dipakai untuk mode offline
   static const LibraryInfo fallback = LibraryInfo(
     name: 'Open Library Telkom University',
     subtitle: 'Gedung Manterawu Lantai 5',
@@ -61,23 +61,21 @@ class LibraryInfo {
         .toList();
 
     return LibraryInfo(
-      name: (json['name'] as String?) ?? fallback.name,
-      subtitle: (json['subtitle'] as String?) ?? fallback.subtitle,
-      code: (json['code'] as String?) ?? fallback.code,
-      category: (json['category'] as String?) ?? fallback.category,
-      address: (json['address'] as String?) ?? fallback.address,
-      shortAddress: (json['shortAddress'] as String?) ??
-          (json['address'] as String?) ??
-          fallback.shortAddress,
-      openingHours: (json['openingHours'] as String?) ?? fallback.openingHours,
-      phone: (json['phone'] as String?) ?? fallback.phone,
-      email: (json['email'] as String?) ?? fallback.email,
-      facilities: facilities.isEmpty ? fallback.facilities : facilities,
-      about: (json['about'] as String?) ?? fallback.about,
-      latitude: (json['latitude'] as num?)?.toDouble() ?? fallback.latitude,
-      longitude: (json['longitude'] as num?)?.toDouble() ?? fallback.longitude,
+      name: json['name'] as String,
+      subtitle: json['subtitle'] as String,
+      code: json['code'] as String,
+      category: json['category'] as String,
+      address: json['address'] as String,
+      shortAddress: json['shortAddress'] as String? ?? json['address'] as String,
+      openingHours: json['openingHours'] as String,
+      phone: json['phone'] as String,
+      email: json['email'] as String,
+      facilities: facilities,
+      about: json['about'] as String,
+      latitude: (json['latitude'] as num).toDouble(),
+      longitude: (json['longitude'] as num).toDouble(),
       radiusMeters:
-          (json['radiusMeters'] as num?)?.toDouble() ?? fallback.radiusMeters,
+          (json['radiusMeters'] as num).toDouble(),
     );
   }
 }

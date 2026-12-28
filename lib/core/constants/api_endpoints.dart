@@ -24,11 +24,13 @@ class ApiEndpoints {
   static const String libraryStats = '$baseUrl/library/stats';
   static const String libraryInfo = '$baseUrl/library/info';
   static const String rooms = '$baseUrl/rooms';
+  static const String roomAvailability = '$rooms/availability';
 
   static const String loans = '$baseUrl/loans';
   static const String myLoans = '$baseUrl/loans/mine';
   static String returnLoan(int id) => '$baseUrl/loans/$id/return';
 
+  static String payFine(int id) => '$baseUrl/loans/$id/pay-fine';
   static String extendLoan(int id) => '$baseUrl/loans/$id/extend';
 
   static const String bookReservations = '$baseUrl/book-reservations';
@@ -36,6 +38,8 @@ class ApiEndpoints {
   static String cancelBookReservation(int id) => '$bookReservations/$id';
 
   static const String reservations = '$baseUrl/reservations';
+  static const String savedBooks = '$baseUrl/saved-books';
+  static const String friends = '$baseUrl/friends';
   static const String members = '$baseUrl/members';
 
   static const String locationZones = '$baseUrl/locations/zones';

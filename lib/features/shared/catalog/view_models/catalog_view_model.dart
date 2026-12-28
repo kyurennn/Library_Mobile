@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/data/dummy/offline_library.dart';
 import 'package:library_mobile/data/models/book_model.dart';
@@ -42,15 +43,11 @@ class CatalogViewModel extends ChangeNotifier {
   OfflineLibrary? _offline;
   bool get isUsingFallback => _offline != null;
   static const offlineMessage =
-      'Mode offline. Simulasi hanya berlaku di perangkat ini sampai kembali online.';
+      'Mode offline. Data contoh hanya berlaku selama sesi ini.';
 
-  void useOfflineLibrary() {
-    if (_isLoading ||
-        _isSubmitting ||
-        isUsingFallback ||
-        _errorMessage == null) {
-      return;
-    }
+  void enterOfflineMode() {
+    if (!AuthSession.instance.isOffline) return;
+    reset();
     final demo = OfflineLibrary();
     _offline = demo;
     _books = demo.books;
@@ -64,6 +61,7 @@ class CatalogViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  int _generation = 0;
   bool _isLoading = false;
   bool _hasLoaded = false;
   bool _isSubmitting = false;
@@ -137,6 +135,7 @@ class CatalogViewModel extends ChangeNotifier {
     }
     _isSubmitting = true;
     notifyListeners();
+    final session = _generation;
     bool reload = false;
     try {
       return ActionResult(success: true, message: await action());
@@ -155,11 +154,13 @@ class CatalogViewModel extends ChangeNotifier {
         message: 'Transaksi belum terkonfirmasi. Periksa kembali daftar.',
       );
     } finally {
-      _isSubmitting = false;
-      if (reload) {
-        await refresh();
-      } else {
-        notifyListeners();
+      if (session == _generation) {
+        _isSubmitting = false;
+        if (reload) {
+          await refresh();
+        } else {
+          notifyListeners();
+        }
       }
     }
   }
@@ -181,7 +182,11 @@ class CatalogViewModel extends ChangeNotifier {
       );
     }
     return _submit(() async {
+      final session = _generation;
       final reservation = await _repository.reserveBook(book.id);
+      if (session != _generation) {
+        throw const ApiException('Sesi telah berubah.');
+      }
       if (reservation.book.id != book.id || reservation.id <= 0) {
         throw const ApiException('Reservasi belum terkonfirmasi.');
       }
@@ -199,7 +204,11 @@ class CatalogViewModel extends ChangeNotifier {
       );
     }
     return _submit(() async {
+      final session = _generation;
       await _repository.cancelBookReservation(id);
+      if (session != _generation) {
+        throw const ApiException('Sesi telah berubah.');
+      }
       _reservations = _reservations.where((r) => r.id != id).toList();
       return 'Reservasi buku dibatalkan.';
     });
@@ -230,7 +239,11 @@ class CatalogViewModel extends ChangeNotifier {
         _myLoans = demo.loans;
         return 'Pinjaman diperpanjang 7 hari (simulasi offline).';
       }
+      final session = _generation;
       final updated = await _repository.extendLoan(item.id);
+      if (session != _generation) {
+        throw const ApiException('Sesi telah berubah.');
+      }
       if (updated.id != item.id ||
           updated.bookId != item.bookId ||
           !updated.isActive ||
@@ -245,57 +258,87 @@ class CatalogViewModel extends ChangeNotifier {
     });
   }
 
-  // Catatan simulasi per anggota, transaksi dan nominal. Tidak dikirim ke API.
-  final _payments = <(int, int, int), ({DateTime date, String method})>{};
-
-  BorrowingItem _fromLoan(LoanModel loan, BookModel? book) {
-    final item = BorrowingItem.fromLoan(loan, book);
-    final payment = _payments[(loan.memberId, loan.id, item.fine)];
-    if (payment != null && item.fineStatus == FineStatus.unpaid) {
-      item.finePaidDate = payment.date;
-      item.finePaymentMethod = payment.method;
+  // Setiap transaksi dikonfirmasi sendiri oleh server. Jika satu gagal,
+  // pertahankan pelunasan terdahulu dan hentikan permintaan selanjutnya.
+  Future<ActionResult> payFines(
+    List<BorrowingItem> selected,
+    FinePaymentMethod method,
+  ) async {
+    if (isUsingFallback || AuthSession.instance.isOffline) {
+      return const ActionResult(
+        success: false,
+        message: 'Masuk online untuk melunasi denda.',
+      );
     }
-    return item;
-  }
-
-  bool simulateFinePayment(List<BorrowingItem> selected, String method) {
-    if (selected.isEmpty || isLoading || isSubmitting) return false;
-    final payable = {
+    final unpaid = {
       for (final item in borrowings)
         if (item.fineStatus == FineStatus.unpaid) item.id: item,
     };
-    for (final item in selected) {
-      final current = payable[item.id];
-      if (current == null ||
-          current.bookId != item.bookId ||
-          current.fine != item.fine) {
-        return false;
-      }
+    if (selected.isEmpty ||
+        selected.map((item) => item.id).toSet().length != selected.length ||
+        selected.any(
+          (item) =>
+              unpaid[item.id]?.bookId != item.bookId ||
+              unpaid[item.id]?.fine != item.fine,
+        )) {
+      return const ActionResult(
+        success: false,
+        message: 'Tagihan berubah. Periksa kembali daftar denda.',
+      );
     }
-    final today = BorrowingItem.today;
-    for (final item in selected) {
-      if (isUsingFallback) {
-        final local = payable[item.id]!;
-        local.finePaidDate = today;
-        local.finePaymentMethod = method;
-      } else {
-        final loan = _myLoans.firstWhere((l) => l.id == item.id);
-        _payments[(loan.memberId, loan.id, item.fine)] = (
-          date: today,
-          method: method,
-        );
+    var paid = 0;
+    final result = await _submit(() async {
+      final session = _generation;
+      for (final item in selected) {
+        final source = _myLoans.firstWhere((loan) => loan.id == item.id);
+        final updated = await _repository.payFine(item.id, method);
+        if (session != _generation ||
+            updated.id != item.id ||
+            updated.memberId != source.memberId ||
+            updated.bookId != item.bookId ||
+            updated.status != 'RETURNED' ||
+            updated.returnedAt == null ||
+            updated.fineAmount != item.fine ||
+            updated.finePaidAt == null ||
+            updated.finePaymentMethod != method) {
+          throw const ApiException(
+            'Pelunasan belum terkonfirmasi. Periksa riwayat pembayaran.',
+          );
+        }
+        _myLoans = [
+          for (final row in _myLoans) row.id == updated.id ? updated : row,
+        ];
+        paid++;
       }
-    }
-    notifyListeners();
-    return true;
+      return '$paid denda dilunasi melalui ${method.label}.';
+    });
+    if (result.success || paid == 0) return result;
+    return ActionResult(
+      success: false,
+      message:
+          '$paid dari ${selected.length} tagihan berhasil. ${result.message}',
+    );
   }
+
+  List<BorrowingItem> get readingHistory {
+    final items = borrowings.where((item) => item.returnDate != null).toList();
+    items.sort((a, b) {
+      final order = b.returnDate!.compareTo(a.returnDate!);
+      return order == 0 ? b.id.compareTo(a.id) : order;
+    });
+    return items;
+  }
+
+  int get finishedTitleCount =>
+      readingHistory.map((item) => item.bookId).toSet().length;
 
   List<BorrowingItem> get borrowings {
     final demo = _offline;
     if (demo != null) return List.unmodifiable(demo.items);
     final booksById = {for (final book in _books) book.id: book};
     return [
-      for (final loan in _myLoans) _fromLoan(loan, booksById[loan.bookId]),
+      for (final loan in _myLoans)
+        BorrowingItem.fromLoan(loan, booksById[loan.bookId]),
     ];
   }
 
@@ -393,6 +436,12 @@ class CatalogViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  @override
+  void dispose() {
+    _generation++;
+    super.dispose();
+  }
+
   // Kosongkan semua data (logout, sesi berakhir, atau ganti akun)
   void reset() {
     _books = const [];
@@ -401,7 +450,7 @@ class CatalogViewModel extends ChangeNotifier {
     _reservations = const [];
     _reservationError = null;
     _offline = null;
-    _payments.clear();
+    _generation++;
     _isLoading = false;
     _isSubmitting = false;
     _hasLoaded = false;
@@ -413,28 +462,26 @@ class CatalogViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Masuk mode offline langsung dari halaman login, tanpa menunggu server
-  void enterOfflineMode() {
-    reset();
-    _errorMessage = offlineMessage;
-    useOfflineLibrary();
-  }
-
   Future<void> ensureLoaded() async {
     if (_hasLoaded || _isLoading) return;
     await refresh();
   }
 
   Future<void> refresh() async {
-    if (_isLoading || _isSubmitting) return;
+    if (_isLoading ||
+        _isSubmitting ||
+        isUsingFallback ||
+        AuthSession.instance.isOffline) {
+      return;
+    }
+    final session = _generation;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
       final snapshot = await _repository.fetchLibrarySnapshot();
-      if (isUsingFallback) _selectedCategory = 'Semua';
-      _offline = null;
+      if (session != _generation) return;
       _books = snapshot.books;
       _categories = snapshot.categories;
       _myLoans = snapshot.myLoans;
@@ -442,22 +489,25 @@ class CatalogViewModel extends ChangeNotifier {
       _reservationError = snapshot.reservationError;
       _hasLoaded = true;
     } catch (e) {
-      _errorMessage = isUsingFallback
-          ? offlineMessage
-          : e is ApiException
-          ? e.message
-          : 'Gagal memuat katalog dari server.';
+      if (session == _generation) {
+        _errorMessage = e is ApiException
+            ? e.message
+            : 'Gagal memuat katalog dari server.';
+      }
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (session == _generation) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
-  // Muat ulang detail buku dari server agar angka stok tetap akurat
   Future<BookModel?> refreshBookDetail(int bookId) async {
     if (isUsingFallback || bookId < 0) return findBookById(bookId);
+    final session = _generation;
     try {
       final fresh = await _repository.fetchBookDetail(bookId);
+      if (session != _generation) return null;
       final idx = _books.indexWhere((b) => b.id == fresh.id);
       if (idx != -1) {
         final next = List<BookModel>.from(_books);
@@ -467,7 +517,7 @@ class CatalogViewModel extends ChangeNotifier {
       }
       return fresh;
     } catch (_) {
-      return findBookById(bookId);
+      return session == _generation ? findBookById(bookId) : null;
     }
   }
 
@@ -509,6 +559,7 @@ class CatalogViewModel extends ChangeNotifier {
       );
     }
 
+    final session = _generation;
     _isSubmitting = true;
     notifyListeners();
 
@@ -527,6 +578,9 @@ class CatalogViewModel extends ChangeNotifier {
         bookId: book.id,
         durationDays: durationDays,
       );
+      if (session != _generation) {
+        throw const ApiException('Sesi telah berubah.');
+      }
       if (createdLoan.bookId != book.id ||
           !createdLoan.isActive ||
           createdLoan.id <= 0 ||
@@ -552,8 +606,10 @@ class CatalogViewModel extends ChangeNotifier {
         message: 'Gagal mengajukan peminjaman. Periksa koneksi lalu coba lagi.',
       );
     } finally {
-      _isSubmitting = false;
-      notifyListeners();
+      if (session == _generation) {
+        _isSubmitting = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -569,6 +625,7 @@ class CatalogViewModel extends ChangeNotifier {
         message: 'Periksa kembali daftar pinjaman aktif.',
       );
     }
+    final session = _generation;
     _isSubmitting = true;
     notifyListeners();
 
@@ -583,6 +640,9 @@ class CatalogViewModel extends ChangeNotifier {
         );
       }
       final updated = await _repository.returnLoan(loan.id);
+      if (session != _generation) {
+        throw const ApiException('Sesi telah berubah.');
+      }
       if (updated.id != loan.id ||
           updated.bookId != loan.bookId ||
           updated.status != 'RETURNED' ||
@@ -612,23 +672,28 @@ class CatalogViewModel extends ChangeNotifier {
         message: 'Gagal memproses pengembalian. Coba lagi sebentar.',
       );
     } finally {
-      _isSubmitting = false;
-      notifyListeners();
+      if (session == _generation) {
+        _isSubmitting = false;
+        notifyListeners();
+      }
     }
   }
 
   // Respons transaksi tetap sah jika pembacaan ulang gagal. Jangan ulangi POST.
   Future<void> _syncConfirmedLoan(LoanModel loan) async {
+    final session = _generation;
     _myLoans = [loan, ..._myLoans.where((item) => item.id != loan.id)];
     final detail = refreshBookDetail(loan.bookId);
     try {
       final loans = await _repository.fetchMyLoans();
-      if (loans.any(
-        (item) => item.id == loan.id && item.status == loan.status,
-      )) {
+      if (session == _generation &&
+          loans.any(
+            (item) => item.id == loan.id && item.status == loan.status,
+          )) {
         _myLoans = loans;
       }
     } catch (_) {
+      if (session != _generation) return;
       _errorMessage =
           'Transaksi tersimpan. Segarkan daftar untuk memuat data terbaru.';
     }

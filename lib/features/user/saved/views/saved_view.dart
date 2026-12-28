@@ -1,43 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
-import 'package:library_mobile/data/models/sample_model.dart';
+import 'package:library_mobile/core/widgets/book_cover.dart';
+import 'package:library_mobile/data/models/book_model.dart';
+import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
-
-// Model data buku tersimpan
-class SavedBook {
-  final int id;
-  final String title;
-  final String author;
-  final String category;
-  final int publishedYear;
-  final int pageCount;
-  final String? coverAsset;
-  final String description;
-
-  const SavedBook({
-    required this.id,
-    required this.title,
-    required this.author,
-    required this.category,
-    required this.publishedYear,
-    required this.pageCount,
-    this.coverAsset,
-    this.description = '',
-  });
-
-  // Konversi ke SampleModel untuk diteruskan ke halaman Detail
-  SampleModel toSampleModel() {
-    return SampleModel(
-      id: id,
-      title: title,
-      author: author,
-      category: category,
-      description: description,
-      coverUrl: coverAsset,
-      publishedYear: publishedYear,
-    );
-  }
-}
 
 // Halaman Tersimpan (SavedView)
 class SavedView extends StatefulWidget {
@@ -63,56 +29,12 @@ class _SavedViewState extends State<SavedView> {
   bool _isSearching = false;
   String _searchQuery = '';
 
-  // Data dummy 4 buku sesuai spesifikasi
-  final List<SavedBook> _initialBooks = const [
-    SavedBook(
-      id: 1,
-      title: 'Laskar Pelangi',
-      author: 'Andrea Hirata',
-      category: 'FIKSI INDONESIA',
-      publishedYear: 2005,
-      pageCount: 529,
-      coverAsset: 'assets/images/Books/laskarPelangi.jpg',
-      description: 'Kisah inspiratif tentang sepuluh anak di Belitung yang berjuang menuntut ilmu di tengah keterbatasan fasilitas sekolah.',
-    ),
-    SavedBook(
-      id: 2,
-      title: 'Negeri 5 Menara',
-      author: 'Leila S. Chudori',
-      category: 'FIKSI INDONESIA',
-      publishedYear: 2017,
-      pageCount: 555,
-      coverAsset: 'assets/images/Books/Book cover (1).png',
-      description: 'Kisah persahabatan enam santri dari berbagai daerah di Indonesia yang menuntut ilmu di Pondok Madani.',
-    ),
-    SavedBook(
-      id: 3,
-      title: 'Atomic Habits',
-      author: 'James Clear',
-      category: 'SELF-HELP BOOK',
-      publishedYear: 2018,
-      pageCount: 315,
-      coverAsset: 'assets/images/Books/Book cover Atomic habtis.png',
-      description: 'Perubahan kecil yang memberikan hasil luar biasa dalam membangun kebiasaan baik dan mematahkan kebiasaan buruk.',
-    ),
-    SavedBook(
-      id: 4,
-      title: 'The Psychology of Money',
-      author: 'Morgan Housel',
-      category: 'SELF-HELP BOOK',
-      publishedYear: 2020,
-      pageCount: 255,
-      coverAsset: 'assets/images/Books/Book cover Pyschology of money.png',
-      description: 'Pelajaran abadi mengenai kekayaan, ketamakan, dan kebahagiaan dalam mengambil keputusan finansial.',
-    ),
-  ];
-
-  late List<SavedBook> _books;
+  final _library = MemberLibrary.instance;
 
   @override
   void initState() {
     super.initState();
-    _books = List<SavedBook>.from(_initialBooks);
+    _library.loadSaved();
   }
 
   @override
@@ -121,74 +43,100 @@ class _SavedViewState extends State<SavedView> {
     super.dispose();
   }
 
-  // Filter daftar buku berdasarkan query pencarian judul
-  List<SavedBook> get _filteredBooks {
-    if (_searchQuery.trim().isEmpty) {
-      return _books;
+  Future<void> _removeBook(BookModel book) async {
+    try {
+      await _library.setSaved(book, false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('${book.title} dihapus dari tersimpan'),
+            duration: const Duration(seconds: 3),
+            action: SnackBarAction(
+              label: 'Urungkan',
+              textColor: _cyan,
+              onPressed: () async {
+                if (!mounted) return;
+                try {
+                  await _library.setSaved(book, true);
+                } catch (_) {
+                  _showError();
+                }
+              },
+            ),
+          ),
+        );
+    } catch (_) {
+      _showError();
     }
-    return _books.where((book) {
-      return book.title.toLowerCase().contains(
-        _searchQuery.toLowerCase().trim(),
-      );
-    }).toList();
   }
 
-  // Fungsi menghapus buku dari daftar tersimpan
-  void _removeBook(SavedBook book) {
-    final index = _books.indexOf(book);
-    if (index == -1) return;
-
-    setState(() {
-      _books.removeAt(index);
-    });
-
-    ScaffoldMessenger.of(context).clearSnackBars();
+  void _showError() {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${book.title} dihapus dari tersimpan'),
-        duration: const Duration(seconds: 2),
-        action: SnackBarAction(
-          label: 'Urungkan',
-          textColor: _cyan,
-          onPressed: () {
-            setState(() {
-              _books.insert(index, book);
-            });
-          },
-        ),
-      ),
+      const SnackBar(content: Text('Perubahan buku tersimpan gagal disimpan.')),
     );
   }
 
   // Navigasi ke halaman detail buku
-  void _openDetail(SavedBook book) {
+  void _openDetail(BookModel book) {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => DetailView(book: book.toSampleModel())),
+      MaterialPageRoute(builder: (_) => DetailView(bookModel: book)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final books = _filteredBooks;
-
     return Scaffold(
       backgroundColor: _bg,
       appBar: _buildAppBar(),
-      body: books.isEmpty
-          ? _buildEmptyState()
-          : ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
+      body: ListenableBuilder(
+        listenable: _library,
+        builder: (context, _) {
+          if (_library.savedError != null) {
+            return Center(
+              child: TextButton.icon(
+                icon: const Icon(Icons.refresh),
+                label: Text('${_library.savedError} Coba lagi'),
+                onPressed: _library.loadSaved,
               ),
-              itemCount: books.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 14),
-              itemBuilder: (context, index) {
-                final book = books[index];
-                return _buildBookCard(book);
-              },
-            ),
+            );
+          }
+          if (!_library.savedLoaded) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final query = _searchQuery.trim().toLowerCase();
+          final books = _library.saved
+              .where((book) => book.title.toLowerCase().contains(query))
+              .toList();
+          return RefreshIndicator(
+            onRefresh: _library.loadSaved,
+            child: books.isEmpty
+                ? CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: _buildEmptyState(),
+                      ),
+                    ],
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: books.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 14),
+                    itemBuilder: (context, index) =>
+                        _buildBookCard(books[index]),
+                  ),
+          );
+        },
+      ),
     );
   }
 
@@ -313,7 +261,7 @@ class _SavedViewState extends State<SavedView> {
   }
 
   // Kartu buku horizontal
-  Widget _buildBookCard(SavedBook book) {
+  Widget _buildBookCard(BookModel book) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -337,7 +285,7 @@ class _SavedViewState extends State<SavedView> {
               children: [
                 // Kategori
                 Text(
-                  book.category,
+                  book.categoryName.toUpperCase(),
                   style: const TextStyle(
                     color: _accent,
                     fontSize: 10.5,
@@ -366,15 +314,16 @@ class _SavedViewState extends State<SavedView> {
                   style: const TextStyle(color: _textGrey, fontSize: 12.5),
                 ),
                 const SizedBox(height: 4),
-                // Tahun terbit dan jumlah halaman
+                // Tahun terbit dan stok dari katalog
                 Text(
-                  '${book.publishedYear} · ${book.pageCount} halaman',
+                  '${book.publishYear} · ${book.availableCopies} tersedia',
                   style: const TextStyle(color: _subGrey, fontSize: 11.5),
                 ),
                 const SizedBox(height: 10),
                 // Baris aksi: tombol "Lihat buku" dan icon bookmark
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Material(
                       color: Colors.transparent,
@@ -422,7 +371,9 @@ class _SavedViewState extends State<SavedView> {
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                       tooltip: 'Hapus dari tersimpan',
-                      onPressed: () => _removeBook(book),
+                      onPressed: _library.updating(book.id)
+                          ? null
+                          : () => _removeBook(book),
                     ),
                   ],
                 ),
@@ -434,17 +385,8 @@ class _SavedViewState extends State<SavedView> {
     );
   }
 
-  // Tampilan gambar cover buku dengan fallback ke placeholder sederhana
-  Widget _buildCover(SavedBook book) {
-    if (book.coverAsset != null) {
-      return Image.asset(
-        book.coverAsset!,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _buildPlaceholder(),
-      );
-    }
-    return _buildPlaceholder();
-  }
+  Widget _buildCover(BookModel book) =>
+      BookCover(book.resolvedCover, placeholder: _buildPlaceholder());
 
   // Placeholder sederhana jika file asset cover belum tersedia
   Widget _buildPlaceholder() {

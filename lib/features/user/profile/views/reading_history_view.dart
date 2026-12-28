@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
-import 'package:library_mobile/data/dummy/reading_history_dummy.dart';
-import 'package:library_mobile/data/models/reading_history_model.dart';
+import 'package:library_mobile/core/utils/formatters.dart';
+import 'package:library_mobile/core/widgets/book_cover.dart';
+import 'package:library_mobile/data/models/borrowing_model.dart';
+import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
+import 'package:provider/provider.dart';
 import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
 
 // Halaman Riwayat Baca (Reading History Page)
@@ -28,14 +31,12 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
   bool _isSearching = false;
   String _searchQuery = '';
 
-  late List<ReadingHistoryItem> _books;
-
   @override
   void initState() {
     super.initState();
-    // Mengambil data dummy riwayat baca dan mengurutkan dari yang terbaru
-    _books = List<ReadingHistoryItem>.from(ReadingHistoryDummy.history);
-    _books.sort((a, b) => b.completedAt.compareTo(a.completedAt));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<CatalogViewModel>().refresh();
+    });
   }
 
   @override
@@ -45,19 +46,19 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
   }
 
   // Filter daftar riwayat berdasarkan kata kunci pencarian
-  List<ReadingHistoryItem> get _filteredBooks {
+  List<BorrowingItem> _filteredBooks(List<BorrowingItem> books) {
     final query = _searchQuery.trim().toLowerCase();
     if (query.isEmpty) {
-      return _books;
+      return books;
     }
-    return _books.where((book) {
+    return books.where((book) {
       return book.title.toLowerCase().contains(query) ||
           book.author.toLowerCase().contains(query);
     }).toList();
   }
 
-  // Navigasi ke halaman detail buku saat tombol "Lanjut Baca" ditekan
-  void _openDetail(ReadingHistoryItem book) {
+  // Navigasi ke halaman detail buku saat tombol "Detail Buku" ditekan
+  void _openDetail(BorrowingItem book) {
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => DetailView(book: book.toSampleModel())),
@@ -66,12 +67,23 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
 
   @override
   Widget build(BuildContext context) {
-    final books = _filteredBooks;
+    final vm = context.watch<CatalogViewModel>();
+    final books = _filteredBooks(vm.readingHistory);
 
     return Scaffold(
       backgroundColor: _bg,
       appBar: _buildAppBar(),
-      body: books.isEmpty
+      body: vm.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : (!vm.hasLoaded || (!vm.isUsingFallback && vm.errorMessage != null))
+          ? Center(
+              child: FilledButton.icon(
+                onPressed: vm.refresh,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Muat ulang riwayat'),
+              ),
+            )
+          : books.isEmpty
           ? _buildEmptyState()
           : ListView.builder(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -82,7 +94,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
               itemBuilder: (context, index) {
                 // Header ringkasan aktivitas membaca (jika tidak sedang mencari)
                 if (!_isSearching && index == 0) {
-                  return _buildSummaryHeader(_books.length);
+                  return _buildSummaryHeader(vm.finishedTitleCount);
                 }
                 final bookIndex = !_isSearching ? index - 1 : index;
                 final book = books[bookIndex];
@@ -188,8 +200,9 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
   Widget _buildSummaryHeader(int totalCount) {
     return Padding(
       padding: const EdgeInsets.only(top: 4.0, bottom: 14.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 8,
         children: [
           const Text(
             'Aktivitas Membaca',
@@ -200,7 +213,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
             ),
           ),
           Text(
-            '$totalCount buku selesai dibaca',
+            '$totalCount judul selesai',
             style: const TextStyle(
               color: _cyan,
               fontSize: 12,
@@ -241,11 +254,8 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
             Text(
               _searchQuery.isNotEmpty
                   ? 'Coba gunakan kata kunci pencarian yang lain.'
-                  : 'Buku yang telah kamu selesaikan akan muncul di sini.',
-              style: const TextStyle(
-                color: _textGrey,
-                fontSize: 13,
-              ),
+                  : 'Buku yang sudah kamu kembalikan akan muncul di sini.',
+              style: const TextStyle(color: _textGrey, fontSize: 13),
               textAlign: TextAlign.center,
             ),
           ],
@@ -255,7 +265,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
   }
 
   // Kartu buku riwayat baca horizontal sesuai screenshot referensi
-  Widget _buildBookCard(ReadingHistoryItem book) {
+  Widget _buildBookCard(BorrowingItem book) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -269,11 +279,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
           // Cover buku
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: SizedBox(
-              width: 90,
-              height: 132,
-              child: _buildCover(book),
-            ),
+            child: SizedBox(width: 90, height: 132, child: _buildCover(book)),
           ),
           const SizedBox(width: 14),
           // Detail informasi buku
@@ -309,19 +315,13 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
                   book.author,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _textGrey,
-                    fontSize: 12.5,
-                  ),
+                  style: const TextStyle(color: _textGrey, fontSize: 12.5),
                 ),
                 const SizedBox(height: 4),
-                // Tahun terbit dan jumlah halaman
+                // Tanggal pinjam dan kembali dari transaksi.
                 Text(
-                  '${book.publishedYear} · ${book.pageCount} halaman',
-                  style: const TextStyle(
-                    color: _subGrey,
-                    fontSize: 11.5,
-                  ),
+                  'Dipinjam ${AppFormatters.formatDate(book.borrowDate)}',
+                  style: const TextStyle(color: _subGrey, fontSize: 11.5),
                 ),
                 const SizedBox(height: 4),
                 // Status dan tanggal selesai membaca
@@ -333,17 +333,16 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
                       size: 13,
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      'Selesai: ${book.finishedDate}',
-                      style: const TextStyle(
-                        color: _textGrey,
-                        fontSize: 11,
+                    Flexible(
+                      child: Text(
+                        'Selesai: ${AppFormatters.formatDate(book.returnDate!)}',
+                        style: const TextStyle(color: _textGrey, fontSize: 11),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
-                // Tombol "Lanjut Baca ->"
+                // Tombol "Detail Buku ->"
                 Material(
                   color: Colors.transparent,
                   child: InkWell(
@@ -362,7 +361,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'Lanjut Baca',
+                            'Detail Buku',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 12.5,
@@ -388,25 +387,5 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
     );
   }
 
-  // Cover image dengan fallback placeholder jika gambar tidak ditemukan
-  Widget _buildCover(ReadingHistoryItem book) {
-    if (book.coverAsset != null && book.coverAsset!.isNotEmpty) {
-      return Image.asset(
-        book.coverAsset!,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _buildPlaceholderCover(),
-      );
-    }
-    return _buildPlaceholderCover();
-  }
-
-  Widget _buildPlaceholderCover() {
-    return Container(
-      color: AppColors.subtle,
-      child: const Center(
-        child: Icon(Icons.book_rounded, color: _cyan, size: 36),
-      ),
-    );
-  }
+  Widget _buildCover(BorrowingItem book) => BookCover(book.coverAsset);
 }
-

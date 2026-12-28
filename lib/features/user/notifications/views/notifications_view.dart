@@ -1,8 +1,9 @@
+import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
-import 'package:library_mobile/data/dummy/friend_dummy.dart';
+import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
@@ -84,6 +85,7 @@ class NotificationsView extends StatelessWidget {
   }
 
   static List<_NotificationItem> _buildItems(CatalogViewModel vm) {
+    final account = AuthSession.instance.currentUser?.id ?? 'offline';
     final items = <_NotificationItem>[];
     final today = BorrowingItem.today;
 
@@ -104,7 +106,7 @@ class NotificationsView extends StatelessWidget {
 
       items.add(
         _NotificationItem(
-          id: 'due-${loan.id}',
+          id: '$account-due-${loan.id}',
           type: _NotificationType.dueSoon,
           group: group,
           date: loan.dueDate,
@@ -136,7 +138,7 @@ class NotificationsView extends StatelessWidget {
 
       items.add(
         _NotificationItem(
-          id: 'res-${reservation.id}',
+          id: '$account-res-${reservation.id}',
           type: _NotificationType.reservation,
           group: group,
           date: reservation.createdAt,
@@ -149,7 +151,7 @@ class NotificationsView extends StatelessWidget {
       );
     }
 
-    for (final request in FriendDummy.requests) {
+    for (final request in MemberLibrary.instance.requests) {
       final reqDate = request.requestedAt ?? DateTime.now();
       final ageDays = today
           .difference(DateTime(reqDate.year, reqDate.month, reqDate.day))
@@ -162,13 +164,13 @@ class NotificationsView extends StatelessWidget {
 
       items.add(
         _NotificationItem(
-          id: 'friend-${request.id}',
+          id: '$account-friend-${request.id}',
           type: _NotificationType.friendRequest,
           group: group,
           date: reqDate,
           category: 'PERMINTAAN TEMAN',
           title: '${request.name} ingin berteman',
-          subtitle: '${request.memberCode} • ${request.zone}',
+          subtitle: request.memberCode.isEmpty ? 'Lihat permintaan pertemanan' : '${request.memberCode} • ${request.zone}',
         ),
       );
     }
@@ -203,7 +205,7 @@ class NotificationsView extends StatelessWidget {
     final vm = context.watch<CatalogViewModel>();
 
     return ValueListenableBuilder<int>(
-      valueListenable: FriendDummy.changes,
+      valueListenable: MemberLibrary.instance,
       builder: (context, _, _) {
         return ValueListenableBuilder<Set<String>>(
           valueListenable: readIds,

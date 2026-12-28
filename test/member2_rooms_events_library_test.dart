@@ -51,7 +51,7 @@ void main() {
       final mockClient = MockClient((request) async {
         expect(request.headers['authorization'], 'Bearer jwt-member-token');
 
-        if (request.url.path.endsWith('/api/rooms')) {
+        if (request.url.path.endsWith('/api/rooms/availability')) {
           expect(request.url.queryParameters['date'], '2027-01-15');
           return _jsonResponse({
             'date': '2027-01-15',
@@ -294,7 +294,7 @@ void main() {
       var createdCount = 0;
 
       final mockClient = MockClient((request) async {
-        if (request.url.path.endsWith('/api/rooms')) {
+        if (request.url.path.endsWith('/api/rooms/availability')) {
           return _jsonResponse({
             'rooms': [
               {

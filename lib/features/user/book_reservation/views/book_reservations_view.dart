@@ -7,8 +7,22 @@ import 'package:library_mobile/data/models/book_reservation.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:provider/provider.dart';
 
-class BookReservationsView extends StatelessWidget {
+class BookReservationsView extends StatefulWidget {
   const BookReservationsView({super.key});
+
+  @override
+  State<BookReservationsView> createState() => _BookReservationsViewState();
+}
+
+class _BookReservationsViewState extends State<BookReservationsView> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<CatalogViewModel>().refresh();
+    });
+  }
+
 
   static const _bg = AppColors.bg;
   static const _card = AppColors.card;
@@ -82,7 +96,7 @@ class BookReservationsView extends StatelessWidget {
       body: SafeArea(
         child: vm.isLoading
             ? const Center(child: CircularProgressIndicator(color: _cyan))
-            : vm.reservationError != null || !vm.hasLoaded
+            : vm.reservationError != null || vm.errorMessage != null || !vm.hasLoaded
             ? Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
@@ -185,7 +199,7 @@ class BookReservationsView extends StatelessWidget {
                           child: Text(
                             book.isAvailable &&
                                     book.availableCopies >= reservation.position
-                                ? 'Buku tersedia untukmu'
+                                ? 'Nomor antrean ${reservation.position} · Buku tersedia untukmu'
                                 : 'Nomor antrean ${reservation.position} · Menunggu buku',
                             style: const TextStyle(color: _cyan, fontSize: 13),
                           ),

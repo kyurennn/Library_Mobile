@@ -130,6 +130,7 @@ class ApiClient {
     Future<http.Response> Function() request, {
     bool expireOn401 = true,
   }) async {
+    final token = _session.accessToken;
     http.Response response;
     try {
       response = await request().timeout(_timeout);
@@ -145,6 +146,9 @@ class ApiClient {
       throw const ApiException('Gagal menghubungi server API.');
     }
 
+    if (token != _session.accessToken) {
+      throw const ApiException('Sesi telah berubah.');
+    }
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (response.statusCode == 204 || response.body.trim().isEmpty) {
         return null;
