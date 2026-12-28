@@ -1,14 +1,16 @@
 import 'package:flutter/foundation.dart';
 import 'package:library_mobile/core/constants/api_endpoints.dart';
 import 'package:library_mobile/core/network/api_client.dart';
-import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/friend_model.dart';
 import 'package:library_mobile/data/models/library_info_model.dart';
+import 'package:library_mobile/data/models/notification_model.dart';
 import 'package:library_mobile/data/models/sample_model.dart';
+import 'package:library_mobile/data/services/friend_service.dart';
 import 'package:library_mobile/data/services/library_service.dart';
+import 'package:library_mobile/data/services/notification_service.dart';
 
 // Satu cache per sesi untuk tab Tersimpan, Teman, Profil, Peta dan Notifikasi.
 // Nomor permintaan mencegah respons dari sesi atau pencarian lama menimpa data.
@@ -21,18 +23,29 @@ class MemberLibrary extends ValueNotifier<int> {
   static final instance = MemberLibrary._();
   final _session = AuthSession.instance;
   final _api = ApiClient.instance;
+  late final _friendService = FriendService(client: _api);
+  late final _notificationService = NotificationService(client: _api);
   String? _token;
   bool _offline = false;
-  int _savedVersion = 0, _friendsVersion = 0, _infoVersion = 0;
+  int _savedVersion = 0,
+      _friendsVersion = 0,
+      _notificationsVersion = 0,
+      _infoVersion = 0;
   List<BookModel> _saved = [];
   List<FriendModel> _contacts = [];
+  List<NotificationModel> _notifications = [];
   final _updating = <int>{};
   bool savedLoaded = false;
   bool friendsLoaded = false;
-  String? savedError, friendsError, infoError;
+  bool notificationsLoaded = false;
+  String? savedError, friendsError, notificationsError, infoError;
   LibraryInfo? info;
 
   List<BookModel> get saved => List.unmodifiable(_saved);
+  List<NotificationModel> get notifications =>
+      List.unmodifiable(_notifications);
+  int get unreadNotificationCount =>
+      _notifications.where((n) => !n.isRead).length;
   bool contains(int id) => _saved.any((b) => b.id == id);
   bool updating(int id) => _updating.contains(id);
   bool get offline => _offline;
@@ -58,12 +71,14 @@ class MemberLibrary extends ValueNotifier<int> {
     _offline = _session.isOffline;
     _savedVersion++;
     _friendsVersion++;
+    _notificationsVersion++;
     _infoVersion++;
     _loadingSaved = null;
     _contacts = [];
+    _notifications = [];
     _updating.clear();
-    friendsLoaded = savedLoaded = _offline;
-    friendsError = savedError = infoError = null;
+    notificationsLoaded = friendsLoaded = savedLoaded = _offline;
+    notificationsError = friendsError = savedError = infoError = null;
     info = _offline ? LibraryInfo.fallback : null;
     _saved = [];
     if (_offline) {
@@ -148,13 +163,12 @@ class MemberLibrary extends ValueNotifier<int> {
     if (!_online) return;
     final version = ++_friendsVersion;
     try {
-      final data = await _api.get('${ApiEndpoints.friends}/mine') as List;
+      final results = await Future.wait([
+        _friendService.getFriends(),
+        _friendService.getRequests(),
+      ]);
       if (version != _friendsVersion) return;
-      _contacts = data
-          .cast<Map<String, dynamic>>()
-          .where((row) => row['status'] != 'outgoing')
-          .map(FriendModel.fromJson)
-          .toList();
+      _contacts = [...results[0], ...results[1]];
       friendsError = null;
       friendsLoaded = true;
     } catch (_) {
@@ -164,28 +178,13 @@ class MemberLibrary extends ValueNotifier<int> {
     _changed();
   }
 
-  Future<List<FriendModel>> search(
-    String query, {
-    bool codeOnly = false,
-  }) async {
+  Future<List<FriendModel>> search(String query) async {
     if (_offline) return FriendDummy.searchDirectory(query);
     if (query.trim().length < 2) return [];
     final token = _token;
-    final data = await _api.get(
-      '${ApiEndpoints.friends}/search',
-      queryParameters: {'q': query.trim(), if (codeOnly) 'by': 'code'},
-    ) as List;
+    final results = await _friendService.search(query);
     if (token != _token) return [];
-    return data.cast<Map<String, dynamic>>().map(FriendModel.fromJson).toList();
-  }
-
-  Future<String> addByCode(String code) async {
-    if (_offline) return FriendDummy.addByQuery(code);
-    final matches = await search(code, codeOnly: true);
-    if (matches.length != 1) {
-      throw const ApiException('Kode tidak ditemukan atau sudah terhubung.');
-    }
-    return add(matches.single);
+    return results;
   }
 
   Future<String> add(FriendModel member) async {
@@ -193,10 +192,7 @@ class MemberLibrary extends ValueNotifier<int> {
       FriendDummy.addFromDirectory(member.id);
       return '${member.name} ditambahkan ke daftar teman.';
     }
-    await _api.post(
-      ApiEndpoints.friends,
-      body: {'memberId': int.parse(member.id)},
-    );
+    await _friendService.sendRequest(int.parse(member.id));
     await loadFriends();
     return 'Permintaan dikirim ke ${member.name}.';
   }
@@ -205,7 +201,7 @@ class MemberLibrary extends ValueNotifier<int> {
     if (_offline) {
       FriendDummy.acceptRequest(member.id);
     } else {
-      await _api.patch('${ApiEndpoints.friends}/${member.id}/accept');
+      await _friendService.acceptRequest(member.id);
       await loadFriends();
     }
     return '${member.name} sekarang berteman denganmu.';
@@ -220,11 +216,64 @@ class MemberLibrary extends ValueNotifier<int> {
         FriendDummy.removeFriend(member.id);
       }
     } else {
-      await _api.delete('${ApiEndpoints.friends}/${member.id}');
+      if (incoming) {
+        await _friendService.declineRequest(member.id);
+      } else {
+        await _friendService.removeFriend(member.id);
+      }
       await loadFriends();
     }
     return incoming
         ? 'Permintaan dari ${member.name} ditolak.'
         : '${member.name} dihapus dari daftar teman.';
+  }
+
+  Future<void> loadNotifications() async {
+    if (!_online) return;
+    final version = ++_notificationsVersion;
+    try {
+      final items = await _notificationService.getNotifications();
+      if (version != _notificationsVersion) return;
+      _notifications = items;
+      notificationsError = null;
+      notificationsLoaded = true;
+    } catch (_) {
+      if (version != _notificationsVersion) return;
+      notificationsError = 'Inbox notifikasi gagal dimuat.';
+    }
+    _changed();
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    if (!_online) return;
+    final index = _notifications.indexWhere((n) => n.id == id);
+    if (index == -1 || _notifications[index].isRead) return;
+    final token = _token;
+    _notifications[index] = _notifications[index].copyWith(isRead: true);
+    _changed();
+    try {
+      await _notificationService.markAsRead(id);
+    } catch (_) {
+      if (token == _token && index < _notifications.length) {
+        _notifications[index] = _notifications[index].copyWith(isRead: false);
+        _changed();
+      }
+    }
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    if (!_online || unreadNotificationCount == 0) return;
+    final token = _token;
+    final previous = List<NotificationModel>.from(_notifications);
+    _notifications = [for (final n in _notifications) n.copyWith(isRead: true)];
+    _changed();
+    try {
+      await _notificationService.markAllAsRead();
+    } catch (_) {
+      if (token == _token) {
+        _notifications = previous;
+        _changed();
+      }
+    }
   }
 }

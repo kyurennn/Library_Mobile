@@ -1,13 +1,22 @@
-import 'package:library_mobile/core/network/auth_session.dart';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:library_mobile/app/config/routes.dart';
+import 'package:library_mobile/core/network/api_client.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/book_reservation.dart';
+import 'package:library_mobile/data/models/friend_model.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
 import 'package:library_mobile/data/models/sample_model.dart';
+import 'package:library_mobile/data/models/user_model.dart';
 import 'package:library_mobile/data/repositories/book_repository.dart';
+import 'package:library_mobile/data/services/friend_service.dart';
+import 'package:library_mobile/data/services/notification_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/user/friends/views/friends_view.dart';
 import 'package:library_mobile/features/user/home/views/home_view.dart';
@@ -47,7 +56,7 @@ void main() {
     NotificationsView.resetReadState();
   });
 
-  testWidgets('FriendsView handles accept, remove, search, and QR add', (
+  testWidgets('FriendsView handles accept, search, add, and has no QR button', (
     tester,
   ) async {
     final vm = CatalogViewModel(repository: _StubRepository());
@@ -69,19 +78,18 @@ void main() {
 
     await tester.tap(find.text('Tambah'));
     await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.qr_code_scanner_rounded), findsNothing);
+
     await tester.enterText(find.byType(TextField), '#103022400305');
     await tester.pumpAndSettle();
     expect(find.text('Nadia Putri'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.qr_code_scanner_rounded));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, '#103022400312');
-    await tester.tap(find.text('Tambahkan'));
+    await tester.tap(find.byIcon(Icons.person_add_alt_1));
     await tester.pumpAndSettle();
     expect(find.text('Daftar (5)'), findsOneWidget);
   });
 
-  testWidgets('NotificationsView integrates loans, reservations, and requests', (
+  testWidgets('NotificationsView inbox integrates items and mark all read', (
     tester,
   ) async {
     final now = DateTime.now();
@@ -121,6 +129,10 @@ void main() {
     expect(find.text('Hari Ini'), findsOneWidget);
     expect(find.text('4 belum dibaca'), findsOneWidget);
 
+    await tester.tap(find.text('Tandai semua'));
+    await tester.pumpAndSettle();
+    expect(find.text('Semua sudah dibaca'), findsOneWidget);
+
     await tester.tap(find.text('Dina Kartika ingin berteman'));
     await tester.pumpAndSettle();
     expect(find.byType(FriendsView), findsOneWidget);
@@ -152,5 +164,130 @@ void main() {
     await tester.tap(temanFinder);
     await tester.pumpAndSettle();
     expect(find.byType(FriendsView), findsOneWidget);
+  });
+
+  test('FriendService matches Member 4 API contract', () async {
+    AuthSession.instance.setSession(
+      accessToken: 'tok-m4',
+      user: const UserModel(
+        id: 4,
+        username: 'rayka',
+        name: 'Rayka',
+        email: 'rayka@example.org',
+        role: 'MEMBER',
+      ),
+    );
+    final calls = <String>[];
+    final api = ApiClient(
+      client: MockClient((req) async {
+        expect(req.headers['Authorization'], 'Bearer tok-m4');
+        calls.add('${req.method} ${req.url.path}${req.url.hasQuery ? '?${req.url.query}' : ''}');
+        if (req.method == 'GET' && req.url.path == '/api/friends') {
+          return http.Response(
+            jsonEncode([
+              {'id': 2, 'name': 'Budi', 'memberCode': '#101'},
+            ]),
+            200,
+          );
+        }
+        if (req.method == 'GET' && req.url.path == '/api/friends/requests') {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 9,
+                'requester': {'id': 3, 'name': 'Dina', 'memberCode': '#204'},
+                'createdAt': '2026-12-28T09:00:00.000Z',
+              },
+            ]),
+            200,
+          );
+        }
+        if (req.method == 'GET' && req.url.path == '/api/friends/search') {
+          return http.Response(
+            jsonEncode([
+              {'id': 5, 'name': 'Nadia', 'memberCode': '#305'},
+            ]),
+            200,
+          );
+        }
+        if (req.method == 'POST' && req.url.path == '/api/friends/requests') {
+          expect(jsonDecode(req.body), {'memberId': 5});
+          return http.Response('{}', 201);
+        }
+        return http.Response('', 204);
+      }),
+    );
+
+    final service = FriendService(client: api);
+    final friends = await service.getFriends();
+    final requests = await service.getRequests();
+    final search = await service.search('nadia');
+    await service.sendRequest(5);
+    await service.acceptRequest('9');
+    await service.declineRequest('9');
+    await service.removeFriend('2');
+
+    expect(friends.single.status, FriendStatus.accepted);
+    expect(requests.single.status, FriendStatus.incoming);
+    expect(requests.single.name, 'Dina');
+    expect(search.single.name, 'Nadia');
+    expect(calls, [
+      'GET /api/friends',
+      'GET /api/friends/requests',
+      'GET /api/friends/search?q=nadia',
+      'POST /api/friends/requests',
+      'PATCH /api/friends/requests/9/accept',
+      'PATCH /api/friends/requests/9/decline',
+      'DELETE /api/friends/2',
+    ]);
+  });
+
+  test('NotificationService matches Member 4 inbox API contract', () async {
+    AuthSession.instance.setSession(
+      accessToken: 'tok-m4',
+      user: const UserModel(
+        id: 4,
+        username: 'rayka',
+        name: 'Rayka',
+        email: 'rayka@example.org',
+        role: 'MEMBER',
+      ),
+    );
+    final calls = <String>[];
+    final api = ApiClient(
+      client: MockClient((req) async {
+        expect(req.headers['Authorization'], 'Bearer tok-m4');
+        calls.add('${req.method} ${req.url.path}');
+        if (req.method == 'GET' && req.url.path == '/api/notifications') {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 1,
+                'type': 'FRIEND_REQUEST',
+                'title': 'Dina ingin berteman',
+                'message': '#204 mengirim permintaan teman',
+                'isRead': false,
+                'createdAt': '2026-12-28T09:00:00.000Z',
+              },
+            ]),
+            200,
+          );
+        }
+        return http.Response('', 204);
+      }),
+    );
+
+    final service = NotificationService(client: api);
+    final items = await service.getNotifications();
+    await service.markAsRead('1');
+    await service.markAllAsRead();
+
+    expect(items.single.title, 'Dina ingin berteman');
+    expect(items.single.isRead, isFalse);
+    expect(calls, [
+      'GET /api/notifications',
+      'PATCH /api/notifications/1/read',
+      'PATCH /api/notifications/read-all',
+    ]);
   });
 }
