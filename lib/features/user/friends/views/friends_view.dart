@@ -134,72 +134,6 @@ class _FriendsViewState extends State<FriendsView>
     await _update(() => _library.remove(friend));
   }
 
-  // shortcut: input kode QR manual, ganti dengan scanner kamera saat package kamera ditambahkan.
-  Future<void> _openQrDialog() async {
-    var qrValue = '';
-    final submitted = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: _cardBg,
-        title: const Text(
-          'Tambah lewat QR Kartu',
-          style: TextStyle(
-            color: _textPrimary,
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Masukkan kode ID kartu hasil pindai QR anggota.',
-              style: TextStyle(color: _textGrey, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              autofocus: true,
-              onChanged: (val) => qrValue = val,
-              style: const TextStyle(color: _textPrimary),
-              decoration: InputDecoration(
-                hintText: '#103022400305',
-                hintStyle: const TextStyle(color: _textGrey),
-                filled: true,
-                fillColor: _bg,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: _cardBorder),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: _cardBorder),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: _cyan),
-                ),
-              ),
-              onSubmitted: (val) => Navigator.pop(dialogContext, val),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal', style: TextStyle(color: _textGrey)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, qrValue),
-            child: const Text('Tambahkan', style: TextStyle(color: _cyan)),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || submitted == null) return;
-    await _update(() => _library.addByCode(submitted));
-  }
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
@@ -490,82 +424,44 @@ class _FriendsViewState extends State<FriendsView>
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: _search,
-                  style: const TextStyle(color: _textPrimary, fontSize: 14),
-                  cursorColor: _cyan,
-                  decoration: InputDecoration(
-                    hintText: 'Cari nama atau ID kartu...',
-                    hintStyle: const TextStyle(color: _textGrey, fontSize: 14),
-                    prefixIcon: const Icon(
-                      Icons.search,
-                      color: _textGrey,
-                      size: 20,
-                    ),
-                    suffixIcon: _query.isNotEmpty
-                        ? IconButton(
-                            tooltip: 'Hapus pencarian',
-                            onPressed: () {
-                              _searchController.clear();
-                              _search('');
-                            },
-                            icon: const Icon(
-                              Icons.close,
-                              color: _textGrey,
-                              size: 18,
-                            ),
-                          )
-                        : null,
-                    filled: true,
-                    fillColor: _cardBg,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: _cardBorder),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: _cardBorder),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: _cyan),
-                    ),
-                  ),
-                ),
+          child: TextField(
+            controller: _searchController,
+            onChanged: _search,
+            style: const TextStyle(color: _textPrimary, fontSize: 14),
+            cursorColor: _cyan,
+            decoration: InputDecoration(
+              hintText: 'Cari nama, username, atau ID kartu...',
+              hintStyle: const TextStyle(color: _textGrey, fontSize: 14),
+              prefixIcon: const Icon(Icons.search, color: _textGrey, size: 20),
+              suffixIcon: _query.isNotEmpty
+                  ? IconButton(
+                      tooltip: 'Hapus pencarian',
+                      onPressed: () {
+                        _searchController.clear();
+                        _search('');
+                      },
+                      icon: const Icon(Icons.close, color: _textGrey, size: 18),
+                    )
+                  : null,
+              filled: true,
+              fillColor: _cardBg,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
               ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: OutlinedButton(
-                  onPressed: _openQrDialog,
-                  style: OutlinedButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    backgroundColor: _cardBg,
-                    side: const BorderSide(color: _cardBorder),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Tooltip(
-                    message: 'Tambah via QR',
-                    child: Icon(
-                      Icons.qr_code_scanner_rounded,
-                      color: _cyan,
-                      size: 22,
-                    ),
-                  ),
-                ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: _cardBorder),
               ),
-            ],
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: _cardBorder),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: _cyan),
+              ),
+            ),
           ),
         ),
         Expanded(
@@ -580,7 +476,7 @@ class _FriendsViewState extends State<FriendsView>
                           ? 'Ketik minimal dua karakter'
                           : 'Anggota tidak ditemukan'),
                   subtitle:
-                      'Coba cari dengan nama lengkap atau nomor ID kartu.',
+                      'Coba cari dengan nama, username, atau nomor ID kartu.',
                 )
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),

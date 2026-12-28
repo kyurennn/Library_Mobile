@@ -40,6 +40,16 @@ class ApiEndpoints {
   static const String reservations = '$baseUrl/reservations';
   static const String savedBooks = '$baseUrl/saved-books';
   static const String friends = '$baseUrl/friends';
+  static const String friendRequests = '$friends/requests';
+  static const String friendSearch = '$friends/search';
+  static String acceptFriendRequest(String id) => '$friendRequests/$id/accept';
+  static String declineFriendRequest(String id) =>
+      '$friendRequests/$id/decline';
+  static String removeFriend(String id) => '$friends/$id';
+
+  static const String notifications = '$baseUrl/notifications';
+  static String readNotification(String id) => '$notifications/$id/read';
+  static const String readAllNotifications = '$notifications/read-all';
   static const String members = '$baseUrl/members';
 
   static const String locationZones = '$baseUrl/locations/zones';

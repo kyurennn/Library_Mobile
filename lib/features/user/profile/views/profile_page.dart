@@ -31,6 +31,7 @@ class _ProfilePageState extends State<ProfilePage> {
     super.initState();
     _library.loadInfo();
     _library.loadFriends();
+    _library.loadNotifications();
     if (!_library.savedLoaded) _library.loadSaved();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<CatalogViewModel>().ensureLoaded();

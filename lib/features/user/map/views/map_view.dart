@@ -8,6 +8,7 @@ import 'package:library_mobile/core/widgets/bottom_padding.dart';
 import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
+import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
@@ -579,13 +580,15 @@ class _MapViewState extends State<MapView> {
         ),
         ListenableBuilder(
           listenable: Listenable.merge([
-            FriendDummy.changes,
+            MemberLibrary.instance,
             NotificationsView.readIds,
           ]),
           builder: (context, _) {
             final hasUnread = catalogVm != null
                 ? NotificationsView.unreadCount(catalogVm) > 0
-                : FriendDummy.requests.isNotEmpty;
+                : MemberLibrary.instance.offline
+                ? MemberLibrary.instance.requests.isNotEmpty
+                : MemberLibrary.instance.unreadNotificationCount > 0;
             return Stack(
               clipBehavior: Clip.none,
               children: [
