@@ -44,16 +44,24 @@ class _MapViewState extends State<MapView> {
   LiveMapStyle _mapStyle = LiveMapStyle.standard;
   bool _navigating = false;
 
-  MapFloor get _floor => MapDummy.floors[_floorIndex];
+  // Kosong selama zona dari server belum termuat
+  MapFloor? get _floor {
+    final floors = _location.floors;
+    return floors.isEmpty
+        ? null
+        : floors[_floorIndex.clamp(0, floors.length - 1)];
+  }
 
   @override
   void initState() {
     super.initState();
     _location.syncAccount();
+    _location.startLive();
   }
 
   @override
   void dispose() {
+    _location.stopLive();
     _search.dispose();
     _scrollController.dispose();
     _mapController.dispose();
@@ -64,23 +72,24 @@ class _MapViewState extends State<MapView> {
   MapZone? get _searchedZone {
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return null;
-    for (final zone in MapDummy.zones) {
+    for (final zone in _location.zones) {
       if (zone.name.toLowerCase().contains(q)) return zone;
     }
     return null;
   }
 
-  MapZone get _targetZone {
+  MapZone? get _targetZone {
+    final floor = _floor;
     return _searchedZone ??
-        MapDummy.zoneByName(_floor.zoneName) ??
-        MapDummy.zones.first;
+        (floor == null ? null : _location.zoneByName(floor.zoneName));
   }
 
   List<LatLng> get _activeRoutePoints {
     if (!_navigating) return const [];
-    final start = _location.activePoint ?? MapDummy.zones[1].point;
-    final end = _targetZone.point;
-    if (start == end) return const [];
+    // Tanpa posisi sendiri, rute dimulai dari titik pusat gedung
+    final start = _location.activePoint ?? MapDummy.libraryCenter;
+    final end = _targetZone?.point;
+    if (end == null || start == end) return const [];
     return [start, end];
   }
 
@@ -113,7 +122,7 @@ class _MapViewState extends State<MapView> {
     final q = value.trim().toLowerCase();
     final floor = q.isEmpty
         ? -1
-        : MapDummy.floors.indexWhere(
+        : _location.floors.indexWhere(
             (f) => f.zoneName.toLowerCase().contains(q),
           );
     setState(() {
@@ -205,7 +214,7 @@ class _MapViewState extends State<MapView> {
                   ),
                 ),
               ),
-              for (final zone in MapDummy.zones)
+              for (final zone in _location.zones)
                 ListTile(
                   leading: const Icon(Icons.place_outlined, color: _cyan),
                   title: Text(
@@ -223,7 +232,11 @@ class _MapViewState extends State<MapView> {
       ),
     );
     if (!mounted || zone == null) return;
-    _location.checkIn(zone);
+    final error = _location.checkIn(zone);
+    if (error != null) {
+      _notify(error);
+      return;
+    }
     _moveCamera(zone.point, zoom: 18.2);
     _notify('Check-in di ${zone.name}');
   }
@@ -245,17 +258,22 @@ class _MapViewState extends State<MapView> {
   }
 
   void _toggleNavigation() {
+    final target = _targetZone;
+    if (target == null) {
+      _notify('Daftar zona belum termuat.');
+      return;
+    }
     setState(() => _navigating = !_navigating);
     if (_navigating) {
-      _moveCamera(_targetZone.point, zoom: 18.0);
-      _notify('Menampilkan rute ke ${_targetZone.name}');
+      _moveCamera(target.point, zoom: 18.0);
+      _notify('Menampilkan rute ke ${target.name}');
     } else {
       _notify('Navigasi rute dihentikan.');
     }
   }
 
   void _focusPerson(MapPerson person) {
-    final zone = MapDummy.zoneByName(person.zone);
+    final zone = _location.zoneByName(person.zone);
     if (zone == null) return;
     _moveCamera(zone.point, zoom: 18.4);
     _notify('${person.name} · ${person.zone}');
@@ -324,6 +342,16 @@ class _MapViewState extends State<MapView> {
                           _buildSearchBar(),
                           const SizedBox(height: 14),
                           _buildPrivacyCard(),
+                          if (_location.errorMessage != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              _location.errorMessage!,
+                              style: const TextStyle(
+                                color: AppColors.danger,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 14),
                           _buildFloorTabs(),
                           const SizedBox(height: 12),
@@ -344,7 +372,7 @@ class _MapViewState extends State<MapView> {
                             onFocusLibrary: _focusLibrary,
                           ),
                           const SizedBox(height: 16),
-                          _buildZoneCard(),
+                          if (_floor != null) _buildZoneCard(_floor!),
                           const SizedBox(height: 22),
                           _buildPeopleSection(people),
                           const BottomPadding(minimum: 20),
@@ -394,7 +422,12 @@ class _MapViewState extends State<MapView> {
                           ? 'Mati. Posisimu tidak terlihat.'
                           : _location.isOutsideRadius
                               ? 'Di luar radius 50m. Posisimu disembunyikan dari peta.'
-                              : 'Aktif di ${_location.myZone!.name}',
+                              : _location.myZone != null
+                                  ? 'Aktif di ${_location.myZone!.name}'
+                                  : _location.gpsState ==
+                                          GpsTrackingState.unavailable
+                                      ? 'GPS tidak tersedia. Posisimu tidak dibagikan.'
+                                      : 'Mencari posisimu...',
                       style: const TextStyle(color: _textGrey, fontSize: 12),
                     ),
                   ],
@@ -708,9 +741,9 @@ class _MapViewState extends State<MapView> {
       physics: const BouncingScrollPhysics(),
       child: Row(
         children: [
-          for (int i = 0; i < MapDummy.floors.length; i++) ...[
+          for (int i = 0; i < _location.floors.length; i++) ...[
             _buildFloorChip(i),
-            if (i != MapDummy.floors.length - 1) const SizedBox(width: 8),
+            if (i != _location.floors.length - 1) const SizedBox(width: 8),
           ],
         ],
       ),
@@ -723,7 +756,7 @@ class _MapViewState extends State<MapView> {
     return InkWell(
       onTap: () {
         setState(() => _floorIndex = index);
-        final zone = MapDummy.zoneByName(MapDummy.floors[index].zoneName);
+        final zone = _location.zoneByName(_location.floors[index].zoneName);
         if (zone != null) _moveCamera(zone.point, zoom: 18.0);
       },
       borderRadius: BorderRadius.circular(20),
@@ -737,7 +770,7 @@ class _MapViewState extends State<MapView> {
           ),
         ),
         child: Text(
-          MapDummy.floors[index].tabLabel,
+          _location.floors[index].tabLabel,
           style: TextStyle(
             color: selected ? Colors.white : _textGrey,
             fontSize: 13,
@@ -748,9 +781,7 @@ class _MapViewState extends State<MapView> {
     );
   }
 
-  Widget _buildZoneCard() {
-    final floor = _floor;
-
+  Widget _buildZoneCard(MapFloor floor) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
