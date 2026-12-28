@@ -339,15 +339,16 @@ class _CampusMapState extends State<CampusMap>
     final markers = <Marker>[];
 
     for (final person in widget.people) {
-      final zone = MapDummy.zoneByName(person.zone);
-      if (zone == null || !MapDummy.isWithinLibraryRadius(zone.point)) continue;
-      final index = used.update(zone.name, (v) => v + 1, ifAbsent: () => 1) - 1;
+      final dummyZone = MapDummy.zoneByName(person.zone);
+      final latitude = person.latitude ?? dummyZone?.latitude;
+      final longitude = person.longitude ?? dummyZone?.longitude;
+      if (latitude == null || longitude == null) continue;
+      if (!MapDummy.isWithinLibraryRadius(LatLng(latitude, longitude))) continue;
+      final index =
+          used.update(person.zone, (v) => v + 1, ifAbsent: () => 1) - 1;
       final lngOffset = index * 0.00010 * (index.isEven ? 1 : -1);
       final latOffset = (index ~/ 2) * 0.00007;
-      final point = LatLng(
-        zone.latitude + latOffset,
-        zone.longitude + lngOffset,
-      );
+      final point = LatLng(latitude + latOffset, longitude + lngOffset);
 
       markers.add(
         Marker(
