@@ -7,10 +7,12 @@ import 'package:http/testing.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
+import 'package:library_mobile/data/models/event_model.dart';
 import 'package:library_mobile/data/models/user_model.dart';
 import 'package:library_mobile/data/services/event_service.dart';
 import 'package:library_mobile/data/services/library_service.dart';
 import 'package:library_mobile/data/services/room_service.dart';
+import 'package:library_mobile/features/user/events/views/event_detail_view.dart';
 import 'package:library_mobile/features/user/events/views/events_view.dart';
 import 'package:library_mobile/features/user/profile/views/library_location_detail_view.dart';
 import 'package:library_mobile/features/user/reservation/views/reservation_view.dart';
@@ -32,6 +34,17 @@ void main() {
     email: 'kane@email.com',
     role: 'MEMBER',
     memberCode: 'LIB-2026-0142',
+  );
+
+  // Data ringkas yang diteruskan halaman daftar ke halaman detail
+  const listEvent = EventItem(
+    id: 7,
+    month: 'NOV',
+    day: '12',
+    category: 'LOKAKARYA',
+    title: 'Workshop Riset',
+    locationAndTime: '12 NOV • 10:00 WIB',
+    paragraphs: ['Isi lama.'],
   );
 
   void signInMember() {
@@ -282,6 +295,76 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Open Library Tel-U API'), findsOneWidget);
+    });
+
+    testWidgets('EventDetailView memperbarui isi dari GET /events/:id', (tester) async {
+      signInMember();
+      final requestedPaths = <String>[];
+      final mockClient = MockClient((request) async {
+        requestedPaths.add(request.url.path);
+        return _jsonResponse({
+          'id': 7,
+          'tag': 'LOKAKARYA',
+          'title': 'Workshop Riset (Jadwal Baru)',
+          'description': 'Paragraf pertama.\n\nParagraf kedua.',
+          'dateLabel': '13 NOV • 10:00 WIB',
+        });
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: EventDetailView(
+            event: listEvent,
+            eventService: EventService(client: ApiClient(client: mockClient)),
+          ),
+        ),
+      );
+      expect(find.text('Workshop Riset'), findsOneWidget);
+
+      await tester.pumpAndSettle();
+      expect(requestedPaths, hasLength(1));
+      expect(requestedPaths.single, endsWith('/api/events/7'));
+      expect(find.text('Workshop Riset (Jadwal Baru)'), findsOneWidget);
+      expect(find.text('13 NOV • 10:00 WIB'), findsOneWidget);
+      expect(find.text('Paragraf kedua.'), findsOneWidget);
+    });
+
+    testWidgets('EventDetailView tetap menampilkan data lama saat API gagal lalu bisa coba lagi', (tester) async {
+      signInMember();
+      var calls = 0;
+      final mockClient = MockClient((request) async {
+        calls++;
+        if (calls == 1) {
+          return _jsonResponse({'message': 'Acara tidak ditemukan.'}, 404);
+        }
+        return _jsonResponse({
+          'id': 7,
+          'tag': 'LOKAKARYA',
+          'title': 'Workshop Riset Terbaru',
+          'description': 'Isi terbaru.',
+          'dateLabel': '12 NOV • 10:00 WIB',
+        });
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: EventDetailView(
+            event: listEvent,
+            eventService: EventService(client: ApiClient(client: mockClient)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Workshop Riset'), findsOneWidget);
+      expect(find.text('Acara tidak ditemukan.'), findsOneWidget);
+
+      await tester.tap(find.text('Coba Lagi'));
+      await tester.pumpAndSettle();
+      expect(calls, 2);
+      expect(find.text('Workshop Riset Terbaru'), findsOneWidget);
+      expect(find.text('Coba Lagi'), findsNothing);
     });
 
     testWidgets('ReservationView bisa ajukan sesi ke API dan membuka riwayat', (tester) async {
