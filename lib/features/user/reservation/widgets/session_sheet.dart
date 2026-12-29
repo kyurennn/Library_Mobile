@@ -151,6 +151,25 @@ class _SessionSheetState extends State<SessionSheet> {
 
   void _close([RoomReservationItem? result]) => Navigator.of(context).pop(result);
 
+  // Server baru menolak setelah sesinya disetujui, jadi pengajuan yang sama
+  // dan masih menunggu dicek dari sini
+  Future<bool> _alreadyRequested(int slotId) async {
+    try {
+      final reservations = await widget.roomService.getMyReservations();
+      final date = RoomService.formatDateOnly(widget.date);
+      return reservations.any(
+        (r) =>
+            r.roomId == widget.room.apiId &&
+            r.slotId == slotId &&
+            r.date == date &&
+            r.status != 'REJECTED',
+      );
+    } catch (_) {
+      // Riwayat gagal dimuat, biarkan server yang memutuskan
+      return false;
+    }
+  }
+
   Future<void> _submit() async {
     FocusManager.instance.primaryFocus?.unfocus();
     if (_selectedIndex == null) {
@@ -190,6 +209,16 @@ class _SessionSheetState extends State<SessionSheet> {
     });
 
     try {
+      final alreadyRequested = await _alreadyRequested(session.slotId!);
+      if (!mounted) return;
+      if (alreadyRequested) {
+        setState(() {
+          _error = 'Sesi ini sudah kamu ajukan. Cek statusnya di Riwayat.';
+          _submitting = false;
+        });
+        return;
+      }
+
       final created = await widget.roomService.createReservation(
         roomId: widget.room.apiId!,
         slotId: session.slotId!,
@@ -401,21 +430,24 @@ class _SessionSheetState extends State<SessionSheet> {
   }
 
   Widget _buildListHeader() {
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
-      runSpacing: 4,
-      children: [
-        const Text(
-          'Daftar Sesi Tersedia',
-          style: TextStyle(color: _textGrey, fontSize: 12.5),
-        ),
-        Text(
-          'Durasi: ${widget.room.sessionHours} Jam / Sesi',
-          style: const TextStyle(color: _textGrey, fontSize: 12.5),
-        ),
-      ],
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          const Text(
+            'Daftar Sesi Tersedia',
+            style: TextStyle(color: _textGrey, fontSize: 12.5),
+          ),
+          Text(
+            'Durasi: ${widget.room.sessionHours} Jam / Sesi',
+            style: const TextStyle(color: _textGrey, fontSize: 12.5),
+          ),
+        ],
+      ),
     );
   }
 

@@ -42,12 +42,15 @@ class _ReservationViewState extends State<ReservationView> {
   late final RoomService _roomService;
   final ScrollController _scrollController = ScrollController();
 
-  late final List<DateTime> _days;
+  late List<DateTime> _days;
   late DateTime _selectedDate;
   String _category = 'Semua';
   List<Room> _rooms = const [];
   bool _loading = true;
   String? _error;
+
+  // Nomor permintaan terakhir, supaya jawaban untuk tanggal lama diabaikan
+  int _request = 0;
 
   AuthSession get _session => widget.authSession ?? AuthSession.instance;
   bool get _isOffline => _session.isOffline;
@@ -77,6 +80,7 @@ class _ReservationViewState extends State<ReservationView> {
       return;
     }
 
+    final request = ++_request;
     setState(() {
       _loading = true;
       _error = null;
@@ -84,7 +88,7 @@ class _ReservationViewState extends State<ReservationView> {
 
     try {
       final fetched = await _roomService.getRooms(date: _selectedDate);
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _rooms = fetched;
         _loading = false;
@@ -93,18 +97,44 @@ class _ReservationViewState extends State<ReservationView> {
         }
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _error = e.message;
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _error = 'Gagal memuat ketersediaan ruangan dari server.';
         _loading = false;
       });
     }
+  }
+
+  // Jadwal tanggal sebelumnya langsung dibuang agar tidak terbaca sebagai
+  // jadwal tanggal yang baru dipilih
+  void _selectDate(DateTime date) {
+    if (ReservationDates.isSameDay(date, _selectedDate)) return;
+    setState(() {
+      _selectedDate = date;
+      _rooms = const [];
+    });
+    _loadRooms();
+  }
+
+  Future<void> _refresh() async {
+    // Halaman bisa saja dibiarkan terbuka sampai lewat tengah malam
+    final days = ReservationDates.upcoming(from: widget.clock());
+    setState(() {
+      _days = days;
+      if (_selectedDate.isBefore(days.first)) {
+        _selectedDate = days.first;
+        _rooms = const [];
+      }
+    });
+
+    await _loadRooms();
+    if (mounted && _error != null && _rooms.isNotEmpty) _notify(_error!);
   }
 
   List<String> get _categories {
@@ -201,14 +231,14 @@ class _ReservationViewState extends State<ReservationView> {
           actions: [
             IconButton(
               tooltip: 'Muat ulang',
-              onPressed: _loading ? null : _loadRooms,
+              onPressed: _loading ? null : _refresh,
               icon: const Icon(Icons.refresh_rounded, color: _textPrimary),
             ),
           ],
         ),
         body: RefreshIndicator(
           color: AppColors.primary,
-          onRefresh: _loadRooms,
+          onRefresh: _refresh,
           child: Scrollbar(
             controller: _scrollController,
             child: ListView(
@@ -230,11 +260,7 @@ class _ReservationViewState extends State<ReservationView> {
                 DateStrip(
                   days: _days,
                   selected: _selectedDate,
-                  onChanged: (d) {
-                    if (ReservationDates.isSameDay(d, _selectedDate)) return;
-                    setState(() => _selectedDate = d);
-                    _loadRooms();
-                  },
+                  onChanged: _selectDate,
                 ),
                 const SizedBox(height: 16),
                 if (_rooms.isNotEmpty) ...[
@@ -356,7 +382,7 @@ class _ReservationViewState extends State<ReservationView> {
           ),
           const SizedBox(height: 14),
           ElevatedButton.icon(
-            onPressed: _loadRooms,
+            onPressed: _refresh,
             icon: const Icon(Icons.refresh_rounded, size: 18),
             label: const Text('Coba Lagi'),
             style: ElevatedButton.styleFrom(minimumSize: const Size(140, 42)),

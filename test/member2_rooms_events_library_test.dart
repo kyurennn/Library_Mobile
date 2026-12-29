@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -231,11 +232,13 @@ void main() {
           'bookedSlotIds': booked,
         };
 
-    // Buka halaman reservasi dengan jam WIB [clock]; hasilnya daftar body POST
+    // Buka halaman reservasi dengan jam WIB [clock]; hasilnya daftar body POST.
+    // [bookedOn] mengatur sesi yang sudah terisi pada suatu tanggal.
     Future<List<Map<String, dynamic>>> openReservationView(
       WidgetTester tester,
-      DateTime Function() clock,
-    ) async {
+      DateTime Function() clock, {
+      FutureOr<List<int>> Function(String date)? bookedOn,
+    }) async {
       tester.view.physicalSize = const Size(430, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -245,8 +248,9 @@ void main() {
       final posted = <Map<String, dynamic>>[];
       final mockClient = MockClient((request) async {
         if (request.url.path.endsWith('/api/rooms/availability')) {
+          final date = request.url.queryParameters['date']!;
           return _jsonResponse({
-            'rooms': [roomJson()],
+            'rooms': [roomJson(booked: await bookedOn?.call(date) ?? [])],
             'timeSlots': slots,
           });
         }
@@ -255,6 +259,11 @@ void main() {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           posted.add(body);
           return _jsonResponse({...body, 'id': 1, 'status': 'PENDING'}, 201);
+        }
+        if (request.url.path.endsWith('/api/reservations')) {
+          return _jsonResponse([
+            for (final body in posted) {...body, 'id': 1, 'status': 'PENDING'},
+          ]);
         }
         return http.Response('Not found', 404);
       });
@@ -369,6 +378,52 @@ void main() {
       expect(find.text('Sesi Berakhir'), findsNothing);
       expect(find.text('Tersedia'), findsOneWidget);
       expect(find.text('08:00 - 10:00'), findsOneWidget);
+    });
+
+    testWidgets('Jadwal tanggal sebelumnya yang telat datang tidak ikut tampil', (tester) async {
+      final lateAnswer = Completer<List<int>>();
+      await openReservationView(
+        tester,
+        () => DateTime(2026, 12, 29, 7),
+        bookedOn: (date) =>
+            date == '2026-12-30' ? lateAnswer.future : <int>[],
+      );
+
+      // Pindah ke tanggal 31 sebelum jadwal tanggal 30 selesai dimuat
+      await tester.tap(find.text('30'));
+      await tester.pump();
+      await tester.tap(find.text('31'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tersedia'), findsOneWidget);
+
+      lateAnswer.complete([1, 2, 3, 4]);
+      await tester.pumpAndSettle();
+      expect(find.text('Penuh'), findsNothing);
+      expect(find.text('Tersedia'), findsOneWidget);
+    });
+
+    testWidgets('Sesi yang masih menunggu persetujuan tidak bisa diajukan lagi', (tester) async {
+      final posted = await openReservationView(
+        tester,
+        () => DateTime(2026, 12, 29, 7),
+      );
+
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.text('Pilih Sesi'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Keperluan Reservasi'),
+          'Belajar PPB',
+        );
+        await tester.tap(find.text('Konfirmasi Sesi'));
+        await tester.pumpAndSettle();
+      }
+
+      expect(posted, hasLength(1));
+      expect(
+        inSheet(find.text('Sesi ini sudah kamu ajukan. Cek statusnya di Riwayat.')),
+        findsOneWidget,
+      );
     });
   });
 
@@ -579,17 +634,18 @@ void main() {
         if (request.url.path.endsWith('/api/reservations') &&
             request.method == 'GET') {
           return _jsonResponse([
-            {
-              'id': 99,
-              'roomId': 1,
-              'room': 'Ruang Meeting Manterawu',
-              'slotId': 1,
-              'date': '2026-12-27',
-              'time': '09:00–11:00',
-              'people': 2,
-              'purpose': 'Belajar PPB',
-              'status': 'PENDING',
-            },
+            if (createdCount > 0)
+              {
+                'id': 99,
+                'roomId': 1,
+                'room': 'Ruang Meeting Manterawu',
+                'slotId': 1,
+                'date': '2026-12-27',
+                'time': '09:00–11:00',
+                'people': 2,
+                'purpose': 'Belajar PPB',
+                'status': 'PENDING',
+              },
           ]);
         }
         return http.Response('Not found', 404);
