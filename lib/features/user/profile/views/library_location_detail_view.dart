@@ -175,22 +175,24 @@ class _LibraryLocationDetailViewState extends State<LibraryLocationDetailView> {
                     style: TextStyle(color: _textGrey, fontSize: 12.5),
                   ),
                   const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _cardBg,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: _cardBorder),
-                    ),
-                    child: Text(
-                      info.code,
-                      style: const TextStyle(
-                        color: _textGrey,
-                        fontSize: 12,
-                        letterSpacing: 0.3,
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _cardBg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: _cardBorder),
+                      ),
+                      child: Text(
+                        info.code,
+                        style: const TextStyle(
+                          color: _textGrey,
+                          fontSize: 12,
+                          letterSpacing: 0.3,
+                        ),
                       ),
                     ),
                   ),

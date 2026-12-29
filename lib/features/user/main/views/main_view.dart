@@ -51,7 +51,9 @@ class _MainViewState extends State<MainView> {
       CatalogView(
         onBackToHome: () => _onDestinationSelected(0),
       ),
-      const SavedView(),
+      SavedView(
+        onBackToHome: () => _onDestinationSelected(0),
+      ),
       const ProfileView(),
     ];
 

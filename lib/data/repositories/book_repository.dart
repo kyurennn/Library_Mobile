@@ -10,6 +10,7 @@ class LibrarySnapshot {
   final List<BookModel> books;
   final List<CategoryModel> categories;
   final List<LoanModel> myLoans;
+  final String? loanError;
   final List<BookReservation> reservations;
   final String? reservationError;
 
@@ -17,6 +18,7 @@ class LibrarySnapshot {
     required this.books,
     required this.categories,
     required this.myLoans,
+    this.loanError,
     this.reservations = const [],
     this.reservationError,
   });
@@ -31,8 +33,16 @@ class BookRepository {
   final LoanService _loanService;
 
   Future<LibrarySnapshot> fetchLibrarySnapshot() async {
-    // Katalog dan pinjaman tetap dapat dibaca saat API reservasi belum tersedia.
+    // Katalog tetap dapat dibaca walau pinjaman atau reservasi gagal dimuat.
     String? reservationError;
+    String? loanError;
+    Future<List<LoanModel>> loadLoans(String status) => _loanService
+        .getMyLoans(status: status)
+        .catchError((Object _) {
+          loanError = 'Data pinjamanmu gagal dimuat. Coba lagi sebentar.';
+          return <LoanModel>[];
+        });
+
     final results = await Future.wait([
       _loanService.getMyBookReservations().catchError((Object error) {
         reservationError = error is ApiException && error.isNotFound
@@ -40,13 +50,12 @@ class BookRepository {
             : 'Gagal memuat reservasi buku. Silakan coba lagi.';
         return <BookReservation>[];
       }),
-      _bookService.getBooks(limit: 100),
+      _fetchAllBooks(),
       _bookService.getCategories(),
-      _loanService.getMyLoans(status: 'ACTIVE'),
-      _loanService.getMyLoans(status: 'RETURNED'),
+      loadLoans('ACTIVE'),
+      loadLoans('RETURNED'),
     ]);
 
-    final bookPage = results[1] as BookPageResult;
     final categories = results[2] as List<CategoryModel>;
     // Bila pengembalian terjadi di antara kedua GET, utamakan data yang selesai.
     final loans = <int, LoanModel>{
@@ -55,12 +64,23 @@ class BookRepository {
     };
 
     return LibrarySnapshot(
-      books: bookPage.books,
+      books: results[1] as List<BookModel>,
       categories: categories,
       myLoans: loans.values.toList(),
+      loanError: loanError,
       reservations: results[0] as List<BookReservation>,
       reservationError: reservationError,
     );
+  }
+
+  // Server membatasi 100 buku per halaman
+  Future<List<BookModel>> _fetchAllBooks() async {
+    final first = await _bookService.getBooks(limit: 100);
+    final rest = await Future.wait([
+      for (var page = 2; page <= first.totalPages; page++)
+        _bookService.getBooks(limit: 100, page: page),
+    ]);
+    return [...first.books, for (final result in rest) ...result.books];
   }
 
   Future<BookModel> fetchBookDetail(int bookId) {

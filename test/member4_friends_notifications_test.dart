@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -15,6 +16,8 @@ import 'package:library_mobile/data/models/loan_model.dart';
 import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/data/models/user_model.dart';
 import 'package:library_mobile/data/repositories/book_repository.dart';
+import 'package:library_mobile/data/repositories/member_library.dart';
+import 'package:library_mobile/data/repositories/read_reminders.dart';
 import 'package:library_mobile/data/services/friend_service.dart';
 import 'package:library_mobile/data/services/notification_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
@@ -23,11 +26,13 @@ import 'package:library_mobile/features/user/home/views/home_view.dart';
 import 'package:library_mobile/features/user/notifications/views/notifications_view.dart';
 import 'package:library_mobile/features/user/profile/views/profile_page.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _StubRepository extends BookRepository {
   final books = SampleModel.sampleList.map(BookModel.fromSampleModel).toList();
   final List<LoanModel> loans;
   final List<BookReservation> reservations;
+  String? loanError;
 
   _StubRepository({this.loans = const [], this.reservations = const []});
 
@@ -37,6 +42,7 @@ class _StubRepository extends BookRepository {
       books: books,
       categories: const [],
       myLoans: loans,
+      loanError: loanError,
       reservations: reservations,
     );
   }
@@ -50,11 +56,49 @@ Widget _wrapApp(CatalogViewModel vm, Widget home) {
 }
 
 void main() {
+  // MemberLibrary memakai ApiClient.instance, jadi server tiruannya dipasang di sana
+  late MockClientHandler server;
+  setUpAll(() {
+    http.runWithClient(
+      () => ApiClient.instance,
+      () => MockClient((request) => server(request)),
+    );
+  });
+
   tearDown(() => AuthSession.instance.clear());
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    server = (_) async => http.Response('[]', 200);
     FriendDummy.reset();
     NotificationsView.resetReadState();
   });
+
+  void signInMember() {
+    AuthSession.instance.setSession(
+      accessToken: 'tok-m4',
+      user: const UserModel(
+        id: 4,
+        username: 'rayka',
+        name: 'Rayka',
+        email: 'rayka@example.org',
+        role: 'MEMBER',
+      ),
+    );
+  }
+
+  http.Response friendRequestInbox() => http.Response(
+        jsonEncode([
+          {
+            'id': 1,
+            'type': 'FRIEND_REQUEST',
+            'title': 'Dina ingin berteman',
+            'message': '#204 mengirim permintaan teman',
+            'isRead': false,
+            'createdAt': DateTime.now().toUtc().toIso8601String(),
+          },
+        ]),
+        200,
+      );
 
   testWidgets('FriendsView handles accept, search, add, and has no QR button', (
     tester,
@@ -136,6 +180,135 @@ void main() {
     await tester.tap(find.text('Dina Kartika ingin berteman'));
     await tester.pumpAndSettle();
     expect(find.byType(FriendsView), findsOneWidget);
+  });
+
+  testWidgets('Pengingat pinjaman dan antrean ikut muncul saat online', (
+    tester,
+  ) async {
+    final books = SampleModel.sampleList.map(BookModel.fromSampleModel).toList();
+    final today = DateTime.now();
+    LoanModel loan(int id, BookModel book, int daysLeft) => LoanModel.fromJson({
+          'id': id,
+          'bookId': book.id,
+          'book': {'id': book.id, 'title': book.title},
+          'borrowedAt': '2026-12-01',
+          'dueAt': today.add(Duration(days: daysLeft)).toIso8601String(),
+          'lateDays': daysLeft < 0 ? -daysLeft : 0,
+          'status': 'ACTIVE',
+        });
+    BookReservation queue(int id, BookModel book) => BookReservation(
+          id: id,
+          position: 1,
+          memberId: 4,
+          createdAt: today,
+          book: book,
+        );
+
+    final repo = _StubRepository(
+      loans: [loan(1, books[0], -2), loan(2, books[1], 3), loan(3, books[2], 9)],
+      reservations: [queue(1, books[3]), queue(2, books[4])],
+    );
+    repo.books[4] = books[4].copyWith(availableCopies: 0);
+    signInMember();
+    final requests = <String>[];
+    server = (request) async {
+      requests.add('${request.method} ${request.url.path}');
+      return request.method == 'GET'
+          ? friendRequestInbox()
+          : http.Response('', 204);
+    };
+    final vm = CatalogViewModel(repository: repo);
+    await vm.ensureLoaded();
+
+    tester.view.physicalSize = const Size(430, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_wrapApp(vm, const NotificationsView()));
+    await tester.pumpAndSettle();
+
+    // Pinjaman yang masih lama dan antrean yang belum dapat giliran tidak ikut
+    expect(find.text('JATUH TEMPO'), findsNWidgets(2));
+    expect(find.text('RESERVASI'), findsOneWidget);
+    expect(find.text('PERMINTAAN TEMAN'), findsOneWidget);
+    expect(find.text('4 belum dibaca'), findsOneWidget);
+
+    await tester.tap(find.text('Tandai semua'));
+    await tester.pumpAndSettle();
+    expect(find.text('Semua sudah dibaca'), findsOneWidget);
+    expect(requests, contains('PATCH /api/notifications/read-all'));
+
+    // Tetap terbaca setelah aplikasi ditutup lalu dibuka lagi
+    NotificationsView.resetReadState();
+    expect(NotificationsView.unreadCount(vm), 3);
+    await ReadReminders.instance.restore();
+    expect(NotificationsView.unreadCount(vm), 0);
+  });
+
+  testWidgets('Pengingat tetap tampil saat inbox dari server gagal dimuat', (
+    tester,
+  ) async {
+    final book = BookModel.fromSampleModel(SampleModel.sampleList.first);
+    signInMember();
+    server = (_) async => http.Response('{"message":"Server sibuk"}', 500);
+    final vm = CatalogViewModel(
+      repository: _StubRepository(
+        loans: [
+          LoanModel.fromJson({
+            'id': 1,
+            'bookId': book.id,
+            'borrowedAt': '2026-12-01',
+            'dueAt': DateTime.now().toIso8601String(),
+            'status': 'ACTIVE',
+          }),
+        ],
+      ),
+    );
+    await vm.ensureLoaded();
+    await tester.pumpWidget(_wrapApp(vm, const NotificationsView()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('JATUH TEMPO'), findsOneWidget);
+    expect(find.text('Inbox notifikasi gagal dimuat.'), findsOneWidget);
+
+    server = (_) async => friendRequestInbox();
+    await tester.tap(find.text('Coba lagi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inbox notifikasi gagal dimuat.'), findsNothing);
+    expect(find.text('PERMINTAAN TEMAN'), findsOneWidget);
+  });
+
+  testWidgets('Notifikasi memberi tahu kalau data pinjaman gagal dimuat', (
+    tester,
+  ) async {
+    signInMember();
+    final repo = _StubRepository()..loanError = 'Data pinjamanmu gagal dimuat.';
+    final vm = CatalogViewModel(repository: repo);
+    await vm.ensureLoaded();
+    await tester.pumpWidget(_wrapApp(vm, const NotificationsView()));
+    await tester.pumpAndSettle();
+    expect(find.text('Data pinjamanmu gagal dimuat.'), findsOneWidget);
+
+    repo.loanError = null;
+    await tester.tap(find.text('Coba lagi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Belum ada pesan inbox'), findsOneWidget);
+  });
+
+  test('Notifikasi terbaca tidak dikembalikan oleh jawaban server yang telat', () async {
+    signInMember();
+    final library = MemberLibrary.instance;
+    server = (_) async => friendRequestInbox();
+    await library.loadNotifications();
+    expect(library.unreadNotificationCount, 1);
+
+    final lateAnswer = Completer<http.Response>();
+    server = (request) async =>
+        request.method == 'GET' ? lateAnswer.future : http.Response('', 204);
+    final reload = library.loadNotifications();
+    await library.markNotificationRead('1');
+    lateAnswer.complete(friendRequestInbox());
+    await reload;
+    expect(library.unreadNotificationCount, 0);
   });
 
   testWidgets('HomeView bell opens NotificationsView', (tester) async {

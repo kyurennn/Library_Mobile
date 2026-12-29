@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
@@ -37,6 +38,13 @@ class LocationViewModel extends ChangeNotifier {
   // Jeda pembaruan posisi dan daftar anggota saat peta terbuka
   static const Duration refreshInterval = Duration(seconds: 4);
 
+  // Jeda sebelum GPS yang gagal dibaca dicoba lagi
+  static const Duration gpsRetryDelay = Duration(seconds: 30);
+
+  // Check-in manual lepas setelah anggota berpindah sejauh ini. Jarak dua zona
+  // terdekat sekitar 17 meter.
+  static const double checkInRangeMeters = 15;
+
   LocationService? _service;
   LocationService get service => _service ??= LocationService();
   @visibleForTesting
@@ -46,6 +54,7 @@ class LocationViewModel extends ChangeNotifier {
   LatLng? _devicePoint; // GPS asli terakhir (khusus login online)
   LatLng? _serverPoint;
   String? _manualZone;
+  LatLng? _manualPoint; // Posisi GPS saat check-in manual
   List<MapZone> _serverZones = const [];
   List<MapFloor> _serverFloors = const [];
   List<MapPerson> _serverPeople = const [];
@@ -80,6 +89,11 @@ class LocationViewModel extends ChangeNotifier {
   VisibilityFilter _filter = VisibilityFilter.all;
   String? _owner;
   StreamSubscription<Position>? _positionSub;
+  Timer? _gpsRetry;
+
+  // Naik setiap GPS dinyalakan atau dimatikan, supaya proses menyalakan yang
+  // tertinggal tidak menghidupkan GPS lagi
+  int _gpsRun = 0;
 
   MapZone? get myZone => _myZone;
   LatLng? get liveGpsPoint => _liveGpsPoint;
@@ -137,18 +151,30 @@ class LocationViewModel extends ChangeNotifier {
 
   // Dipanggil saat halaman peta dibuka
   void startLive() {
+    // Zona pilihan sendiri di mode offline tidak perlu ditimpa GPS
+    if (_sharing &&
+        !disableDeviceGps &&
+        _gpsState != GpsTrackingState.simulated) {
+      unawaited(_startGpsTracking());
+    }
     if (!isOnline) return;
     _timer?.cancel();
     _timer = Timer.periodic(refreshInterval, (_) => _requestSync());
-    if (_sharing && !disableDeviceGps) unawaited(_startGpsTracking());
     _requestSync();
   }
 
-  // Dipanggil saat halaman peta ditutup: berhenti mengirim posisi
+  // Dipanggil saat halaman peta ditutup: berhenti membaca dan mengirim posisi
   void stopLive() {
     _timer?.cancel();
     _timer = null;
-    if (isOnline) _stopGpsStream();
+    _stopGpsStream();
+    if (!isOnline || !_sharing) return;
+    // Anggota bisa sudah pindah saat peta dibuka lagi, jadi titik lama dibuang
+    _devicePoint = null;
+    _serverPoint = null;
+    _myZone = null;
+    _distanceMeters = null;
+    _gpsState = GpsTrackingState.locating;
   }
 
   // Lewati putaran ini kalau permintaan sebelumnya belum selesai
@@ -185,7 +211,8 @@ class LocationViewModel extends ChangeNotifier {
           zone: _manualZone,
         );
         if (session != _session) return;
-        if (_sharing) _applyServerResult(result);
+        // Peta bisa ditutup selagi jawaban ini ditunggu
+        if (_sharing && _devicePoint != null) _applyServerResult(result);
       }
 
       final people = await service.getMap(
@@ -194,9 +221,12 @@ class LocationViewModel extends ChangeNotifier {
       if (session != _session) return;
       _serverPeople = people;
       _errorMessage = null;
-    } on ApiException catch (error) {
+    } catch (error) {
+      // Semua kesalahan berhenti di sini, kalau lolos antreannya ikut macet
       if (session != _session) return;
-      _errorMessage = error.statusCode == 404
+      _errorMessage = error is! ApiException
+          ? 'Data peta dari server tidak terbaca.'
+          : error.statusCode == 404
           ? 'Fitur peta belum aktif di server.'
           : error.message;
     }
@@ -219,17 +249,26 @@ class LocationViewModel extends ChangeNotifier {
     _gpsState = GpsTrackingState.liveInLibrary;
   }
 
-  void _deleteFromServer() {
-    _queue = _queue.then((_) async {
-      if (!isOnline) return;
+  // Hasilnya false bila server belum menghapus posisinya
+  Future<bool> _deleteFromServer() {
+    final session = _session;
+    final deleted = _queue.then((_) async {
+      if (session != _session || !isOnline) return true;
       try {
         await service.deleteMyLocation();
-      } on ApiException catch (error) {
+        return true;
+      } catch (error) {
+        if (session != _session) return true;
         // Posisi tetap kedaluwarsa otomatis di server setelah 5 menit
-        _errorMessage = error.message;
+        _errorMessage = error is ApiException
+            ? error.message
+            : 'Posisi belum terhapus di server.';
         notifyListeners();
+        return false;
       }
     });
+    _queue = deleted;
+    return deleted;
   }
 
   void startSharing() {
@@ -246,18 +285,37 @@ class LocationViewModel extends ChangeNotifier {
     }
   }
 
-  void stopSharing() {
+  // Hasilnya false bila posisi terakhir masih tersimpan di server
+  Future<bool> stopSharing() {
     _stopGpsStream();
     _sharing = false;
     _devicePoint = null;
     _serverPoint = null;
-    _manualZone = null;
-    if (isOnline) _deleteFromServer();
+    _clearCheckIn();
     _myZone = null;
     _liveGpsPoint = null;
     _distanceMeters = null;
     _gpsState = GpsTrackingState.off;
     notifyListeners();
+    return isOnline ? _deleteFromServer() : Future.value(true);
+  }
+
+  void _clearCheckIn() {
+    _manualZone = null;
+    _manualPoint = null;
+  }
+
+  // Selisih yang masih dalam batas akurasi GPS belum dihitung pindah
+  bool _leftCheckIn(LatLng point, double accuracy) {
+    final start = _manualPoint;
+    if (start == null) return false;
+    final meters = Geolocator.distanceBetween(
+      start.latitude,
+      start.longitude,
+      point.latitude,
+      point.longitude,
+    );
+    return meters > math.max(checkInRangeMeters, accuracy);
   }
 
   // Mengembalikan pesan kesalahan bila check-in ditolak
@@ -266,9 +324,12 @@ class LocationViewModel extends ChangeNotifier {
       if (_devicePoint == null) return 'Posisi GPS belum terbaca.';
       if (isOutsideRadius) return 'Check-in hanya bisa dalam radius 50m.';
       _manualZone = zone.name;
+      _manualPoint = _devicePoint;
       _enqueueSync();
       return null;
     }
+    // Zona pilihan sendiri tidak boleh ditimpa posisi GPS berikutnya
+    _stopGpsStream();
     _sharing = true;
     _myZone = zone;
     _liveGpsPoint = null;
@@ -290,20 +351,26 @@ class LocationViewModel extends ChangeNotifier {
     if (isOnline) _enqueueSync();
   }
 
-  Future<void> _startGpsTracking() async {
+  Future<void> _startGpsTracking({bool askPermission = true}) async {
     _stopGpsStream();
+    final run = _gpsRun;
+    // Peta bisa ditutup atau berbagi dimatikan di sela setiap await
+    bool cancelled() => run != _gpsRun;
+
     try {
       final enabled = await Geolocator.isLocationServiceEnabled();
-      if (!enabled || !isSharing) {
+      if (cancelled()) return;
+      if (!enabled) {
         _fallbackToSimulated();
         return;
       }
 
       var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
+      if (cancelled()) return;
+      if (permission == LocationPermission.denied && askPermission) {
         permission = await Geolocator.requestPermission();
+        if (cancelled()) return;
       }
-      if (!isSharing) return;
 
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
@@ -317,7 +384,7 @@ class LocationViewModel extends ChangeNotifier {
           timeLimit: Duration(seconds: 10),
         ),
       );
-      if (!isSharing) return;
+      if (cancelled()) return;
       _applyPosition(initial);
 
       _positionSub = Geolocator.getPositionStream(
@@ -330,12 +397,16 @@ class LocationViewModel extends ChangeNotifier {
         onError: (_) => _fallbackToSimulated(),
       );
     } catch (_) {
-      _fallbackToSimulated();
+      if (!cancelled()) _fallbackToSimulated();
     }
   }
 
   // Evaluasi koordinat GPS terhadap radius perpustakaan (juga dipakai pengujian)
-  void applyCoordinates(double latitude, double longitude) {
+  void applyCoordinates(
+    double latitude,
+    double longitude, {
+    double accuracy = 0,
+  }) {
     if (!isSharing) return;
     final meters = Geolocator.distanceBetween(
       latitude,
@@ -347,8 +418,10 @@ class LocationViewModel extends ChangeNotifier {
 
     if (isOnline) {
       final first = _devicePoint == null;
-      _devicePoint = LatLng(latitude, longitude);
+      final point = LatLng(latitude, longitude);
+      _devicePoint = point;
       final inside = meters <= MapDummy.libraryRadiusMeters;
+      if (!inside || _leftCheckIn(point, accuracy)) _clearCheckIn();
       final moved =
           inside != (_gpsState == GpsTrackingState.liveInLibrary);
       if (!inside) {
@@ -378,18 +451,27 @@ class LocationViewModel extends ChangeNotifier {
   }
 
   void _applyPosition(Position pos) {
-    applyCoordinates(pos.latitude, pos.longitude);
+    // Posisinya sudah terbaca lagi, jadi GPS tidak perlu dinyalakan ulang
+    _gpsRetry?.cancel();
+    applyCoordinates(pos.latitude, pos.longitude, accuracy: pos.accuracy);
   }
 
   void _fallbackToSimulated() {
     if (!isSharing) return;
     _liveGpsPoint = null;
     if (isOnline) {
+      final stillFailing = _gpsState == GpsTrackingState.unavailable;
       _devicePoint = null;
       _serverPoint = null;
       _myZone = null;
       _gpsState = GpsTrackingState.unavailable;
-      _deleteFromServer();
+      if (!stillFailing) _deleteFromServer();
+      // GPS atau izinnya bisa dinyalakan belakangan selagi peta masih terbuka
+      _gpsRetry?.cancel();
+      _gpsRetry = Timer(
+        gpsRetryDelay,
+        () => _startGpsTracking(askPermission: false),
+      );
     } else {
       _gpsState = GpsTrackingState.simulated;
     }
@@ -397,6 +479,9 @@ class LocationViewModel extends ChangeNotifier {
   }
 
   void _stopGpsStream() {
+    _gpsRun++;
+    _gpsRetry?.cancel();
+    _gpsRetry = null;
     _positionSub?.cancel();
     _positionSub = null;
   }
@@ -461,7 +546,7 @@ class LocationViewModel extends ChangeNotifier {
     _sharing = false;
     _devicePoint = null;
     _serverPoint = null;
-    _manualZone = null;
+    _clearCheckIn();
     _serverZones = const [];
     _serverFloors = const [];
     _serverPeople = const [];

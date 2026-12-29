@@ -4,6 +4,7 @@ import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/core/utils/string_extensions.dart';
+import 'package:library_mobile/core/utils/text_scale.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
@@ -87,6 +88,7 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: _AthenaeumPalette.card,
+        scrollable: true,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: _AthenaeumPalette.inputBorder),
@@ -643,7 +645,7 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
 
     // Padding ditaruh di dalam list supaya kartu bisa digeser penuh sampai tepi layar
     return SizedBox(
-      height: 132,
+      height: 72 + 60 * textScaleOf(context),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -760,7 +762,7 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
           ),
           const SizedBox(height: 12),
           SizedBox(
-            height: 38,
+            height: 20 + 18 * textScaleOf(context),
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1363,6 +1365,9 @@ class _LoanMonitorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final statusPill = _StatusPill(kind: kind, label: statusLabel);
+    // Pada huruf besar status dipindah ke bawah judul supaya judulnya terbaca
+    final largeText = textScaleOf(context) > 1.3;
     final memberName = (loan.member?.name).orPlaceholder();
     final memberMeta =
         (loan.member?.memberCode ?? loan.member?.username).orPlaceholder();
@@ -1425,11 +1430,14 @@ class _LoanMonitorCard extends StatelessWidget {
                             fontSize: 12,
                           ),
                         ),
+                        if (largeText) ...[
+                          const SizedBox(height: 8),
+                          statusPill,
+                        ],
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  _StatusPill(kind: kind, label: statusLabel),
+                  if (!largeText) ...[const SizedBox(width: 8), statusPill],
                 ],
               ),
               const Padding(
@@ -1644,12 +1652,14 @@ class _StatusPill extends StatelessWidget {
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

@@ -184,9 +184,11 @@ class _FinePageState extends State<FinePage> {
                 size: 20,
               ),
               const SizedBox(width: 8),
-              const Text(
-                'Total Tagihan Denda',
-                style: TextStyle(color: _textGrey, fontSize: 13),
+              const Flexible(
+                child: Text(
+                  'Total Tagihan Denda',
+                  style: TextStyle(color: _textGrey, fontSize: 13),
+                ),
               ),
             ],
           ),
@@ -566,6 +568,7 @@ class _FinePageState extends State<FinePage> {
         child: Row(
           children: [
             Expanded(
+              flex: 2,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -586,29 +589,38 @@ class _FinePageState extends State<FinePage> {
                 ],
               ),
             ),
-            ElevatedButton(
-              onPressed:
-                  context.watch<CatalogViewModel>().isSubmitting ||
-                      context.read<CatalogViewModel>().isLoading
-                  ? null
-                  : () => _showPaymentSheet(unpaid),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _blue,
-                foregroundColor: Colors.white,
-                // Tema aplikasi memakai minimumSize lebar tak terbatas,
-                // jadi di dalam Row harus diberi lebar minimum sendiri
-                minimumSize: const Size(0, 48),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 28,
-                  vertical: 14,
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 3,
+              child: Align(
+                alignment: Alignment.centerRight,
+                heightFactor: 1,
+                child: ElevatedButton(
+                  onPressed:
+                      context.watch<CatalogViewModel>().isSubmitting ||
+                          context.read<CatalogViewModel>().isLoading
+                      ? null
+                      : () => _showPaymentSheet(unpaid),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _blue,
+                    foregroundColor: Colors.white,
+                    // Tema aplikasi memakai minimumSize lebar tak terbatas,
+                    // jadi di dalam Row harus diberi lebar minimum sendiri
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 28,
+                      vertical: 14,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text(
+                    'Bayar Sekarang',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: const Text(
-                'Bayar Sekarang',
-                style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
           ],

@@ -35,6 +35,10 @@ class MemberLibrary extends ValueNotifier<int> {
   List<FriendModel> _contacts = [];
   List<NotificationModel> _notifications = [];
   final _updating = <int>{};
+
+  // Sudah dibaca di HP ini. Jawaban server yang berangkat lebih dulu bisa
+  // datang belakangan dan masih menganggapnya belum dibaca.
+  final _readNotifications = <String>{};
   bool savedLoaded = false;
   bool friendsLoaded = false;
   bool notificationsLoaded = false;
@@ -77,6 +81,7 @@ class MemberLibrary extends ValueNotifier<int> {
     _contacts = [];
     _notifications = [];
     _updating.clear();
+    _readNotifications.clear();
     notificationsLoaded = friendsLoaded = savedLoaded = _offline;
     notificationsError = friendsError = savedError = infoError = null;
     info = _offline ? LibraryInfo.fallback : null;
@@ -234,7 +239,10 @@ class MemberLibrary extends ValueNotifier<int> {
     try {
       final items = await _notificationService.getNotifications();
       if (version != _notificationsVersion) return;
-      _notifications = items;
+      _notifications = [
+        for (final n in items)
+          _readNotifications.contains(n.id) ? n.copyWith(isRead: true) : n,
+      ];
       notificationsError = null;
       notificationsLoaded = true;
     } catch (_) {
@@ -244,36 +252,39 @@ class MemberLibrary extends ValueNotifier<int> {
     _changed();
   }
 
-  Future<void> markNotificationRead(String id) async {
-    if (!_online) return;
-    final index = _notifications.indexWhere((n) => n.id == id);
-    if (index == -1 || _notifications[index].isRead) return;
+  Future<void> markNotificationRead(String id) => _markRead(
+    {for (final n in _notifications) if (n.id == id && !n.isRead) n.id},
+    () => _notificationService.markAsRead(id),
+  );
+
+  Future<void> markAllNotificationsRead() => _markRead(
+    {for (final n in _notifications) if (!n.isRead) n.id},
+    _notificationService.markAllAsRead,
+  );
+
+  // Langsung ditandai di layar, lalu dikembalikan kalau server menolak
+  Future<void> _markRead(
+    Set<String> ids,
+    Future<void> Function() send,
+  ) async {
+    if (!_online || ids.isEmpty) return;
     final token = _token;
-    _notifications[index] = _notifications[index].copyWith(isRead: true);
-    _changed();
+    _readNotifications.addAll(ids);
+    _setRead(ids, true);
     try {
-      await _notificationService.markAsRead(id);
+      await send();
     } catch (_) {
-      if (token == _token && index < _notifications.length) {
-        _notifications[index] = _notifications[index].copyWith(isRead: false);
-        _changed();
-      }
+      if (token != _token) return;
+      _readNotifications.removeAll(ids);
+      _setRead(ids, false);
     }
   }
 
-  Future<void> markAllNotificationsRead() async {
-    if (!_online || unreadNotificationCount == 0) return;
-    final token = _token;
-    final previous = List<NotificationModel>.from(_notifications);
-    _notifications = [for (final n in _notifications) n.copyWith(isRead: true)];
+  void _setRead(Set<String> ids, bool isRead) {
+    _notifications = [
+      for (final n in _notifications)
+        ids.contains(n.id) ? n.copyWith(isRead: isRead) : n,
+    ];
     _changed();
-    try {
-      await _notificationService.markAllAsRead();
-    } catch (_) {
-      if (token == _token) {
-        _notifications = previous;
-        _changed();
-      }
-    }
   }
 }

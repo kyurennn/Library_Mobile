@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -159,6 +160,34 @@ void main() {
             .having((e) => e.statusCode, 'statusCode', 409)
             .having((e) => e.isConflict, 'isConflict', isTrue),
       ),
+    );
+  });
+
+  test('ApiClient menjelaskan gangguan jaringan tanpa galat mentah', () async {
+    Future<void> expectMessage(MockClientHandler server, String message) {
+      final api = ApiClient(client: MockClient(server));
+      return expectLater(
+        api.get('https://contoh.id/api/books', requireAuth: false),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.message, 'message', contains(message)),
+        ),
+      );
+    }
+
+    // Wi-Fi yang minta login dulu membalas halaman HTML
+    await expectMessage(
+      (_) async => http.Response('<html>Login Wi-Fi</html>', 200),
+      'Periksa koneksi internet',
+    );
+    await expectMessage(
+      (_) async => throw const HandshakeException('sertifikat ditolak'),
+      'Tidak dapat terhubung ke server',
+    );
+    // Render selagi servernya baru menyala
+    await expectMessage(
+      (_) async => http.Response('<html>502</html>', 502),
+      'Server sedang disiapkan',
     );
   });
 }
