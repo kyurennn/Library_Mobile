@@ -15,6 +15,12 @@ class BookReservation {
     required this.createdAt,
   });
 
+  // Setiap eksemplar yang kembali bisa diambil sesuai urutan antrean.
+  bool canBorrow(BookModel current) =>
+      current.id == book.id &&
+      current.isAvailable &&
+      position <= current.availableCopies;
+
   factory BookReservation.fromJson(Map<String, dynamic> json) {
     return BookReservation(
       id: json['id'] as int,

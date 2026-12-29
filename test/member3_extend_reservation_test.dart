@@ -219,6 +219,35 @@ void main() {
     expect(vm.myReservations, isEmpty);
   });
 
+  testWidgets('FR-06 buku yang kembali mengikuti nomor antrean', (tester) async {
+    final book = repo.books.first.copyWith(
+      availableCopies: 1,
+      status: 'AVAILABLE',
+    );
+    repo.books[0] = book;
+    repo.reservations.add(
+      BookReservation(
+        id: 15,
+        memberId: 3,
+        position: 2,
+        createdAt: DateTime.now(),
+        book: book,
+      ),
+    );
+    await vm.refresh();
+    await tester.pumpWidget(app(DetailView(bookModel: book)));
+    await tester.pumpAndSettle();
+    expect(find.text('Lihat Reservasi'), findsOneWidget);
+    expect(find.text('Ajukan Peminjaman'), findsNothing);
+    expect((await vm.borrowBook(book: book)).message, contains('giliranmu'));
+
+    repo.books[0] = book.copyWith(availableCopies: 2, totalCopies: 2);
+    await vm.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Ajukan Peminjaman'), findsOneWidget);
+    expect(find.text('Lihat Reservasi'), findsNothing);
+  });
+
   testWidgets('FR-05 antrean anggota lain menonaktifkan perpanjangan', (
     tester,
   ) async {

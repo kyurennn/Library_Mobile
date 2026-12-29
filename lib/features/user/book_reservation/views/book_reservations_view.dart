@@ -23,7 +23,6 @@ class _BookReservationsViewState extends State<BookReservationsView> {
     });
   }
 
-
   static const _bg = AppColors.bg;
   static const _card = AppColors.card;
   static const _border = AppColors.border;
@@ -197,8 +196,7 @@ class _BookReservationsViewState extends State<BookReservationsView> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: Text(
-                            book.isAvailable &&
-                                    book.availableCopies >= reservation.position
+                            reservation.canBorrow(book)
                                 ? 'Nomor antrean ${reservation.position} · Buku tersedia untukmu'
                                 : 'Nomor antrean ${reservation.position} · Menunggu buku',
                             style: const TextStyle(color: _cyan, fontSize: 13),
