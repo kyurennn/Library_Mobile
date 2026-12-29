@@ -19,13 +19,15 @@ class MemberCardTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: AppColors.border),
         ),
-        child: Padding(
+        // Bisa digulir supaya muat saat HP dimiringkan
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 MemberCard.fullName,
+                textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: AppColors.textPrimary,
                   fontSize: 18,

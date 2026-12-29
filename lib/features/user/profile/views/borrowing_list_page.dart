@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
+import 'package:library_mobile/core/utils/text_scale.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
@@ -236,7 +237,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
   // Tab filter status
   Widget _buildTabs() {
     return SizedBox(
-      height: 36,
+      height: 18 + 18 * textScaleOf(context),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: _tabs.length,
@@ -383,24 +384,23 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
                       ),
                     ),
                     if (vm.canExtend(item))
-                      SizedBox(
-                        height: 30,
-                        child: TextButton.icon(
-                          onPressed: vm.isSubmitting || vm.isLoading ? null : () => confirmExtendLoan(context, item),
-                          style: TextButton.styleFrom(
-                            foregroundColor: _blue,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            backgroundColor: _blue.withValues(alpha: 0.12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
+                      TextButton.icon(
+                        onPressed: vm.isSubmitting || vm.isLoading ? null : () => confirmExtendLoan(context, item),
+                        style: TextButton.styleFrom(
+                          foregroundColor: _blue,
+                          minimumSize: const Size(0, 30),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          backgroundColor: _blue.withValues(alpha: 0.12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                          icon: const Icon(Icons.update, size: 15),
-                          label: const Text(
-                            'Perpanjang',
-                            style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.bold),
-                          ),
+                        ),
+                        icon: const Icon(Icons.update, size: 15),
+                        label: const Text(
+                          'Perpanjang',
+                          style: TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                       ),
                   ],
@@ -707,17 +707,22 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Text(label,
                 style: const TextStyle(color: _textGrey, fontSize: 13)),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              color: valueColor ?? _textPrimary,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: valueColor ?? _textPrimary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -730,6 +735,8 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
       return 'Terlambat ${item.lateDays} hari · Denda ${AppFormatters.formatCurrency(item.fine)}';
     }
     if (item.daysLeft == 0) return 'Jatuh tempo hari ini';
+    // Hari sudah berganti tetapi data dari server belum dimuat ulang
+    if (item.daysLeft < 0) return 'Lewat batas kembali';
     return 'Sisa ${item.daysLeft} hari';
   }
 

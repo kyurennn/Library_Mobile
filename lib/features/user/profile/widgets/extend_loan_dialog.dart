@@ -11,6 +11,7 @@ Future<void> confirmExtendLoan(BuildContext context, BorrowingItem item) async {
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
+      scrollable: true,
       backgroundColor: AppColors.card,
       title: Text(
         vm.isUsingFallback
