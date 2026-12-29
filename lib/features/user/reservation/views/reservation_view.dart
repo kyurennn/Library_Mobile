@@ -20,10 +20,14 @@ class ReservationView extends StatefulWidget {
     super.key,
     this.roomService,
     this.authSession,
+    this.clock = ReservationDates.now,
   });
 
   final RoomService? roomService;
   final AuthSession? authSession;
+
+  // Jam WIB saat ini, bisa diganti untuk pengujian
+  final DateTime Function() clock;
 
   @override
   State<ReservationView> createState() => _ReservationViewState();
@@ -52,7 +56,7 @@ class _ReservationViewState extends State<ReservationView> {
   void initState() {
     super.initState();
     _roomService = widget.roomService ?? RoomService();
-    _days = ReservationDates.upcoming(count: 5);
+    _days = ReservationDates.upcoming(from: widget.clock());
     _selectedDate = _days.first;
     _loadRooms();
   }
@@ -137,7 +141,8 @@ class _ReservationViewState extends State<ReservationView> {
   Future<void> _openSessionPicker(Room room) async {
     final created = await showSessionSheet(
       context,
-      room: room,
+      // Dihitung ulang karena sesi bisa mulai selagi halaman ini terbuka
+      room: room.onDate(_selectedDate, widget.clock()),
       date: _selectedDate,
       roomService: _roomService,
       authSession: _session,
@@ -157,7 +162,10 @@ class _ReservationViewState extends State<ReservationView> {
 
   @override
   Widget build(BuildContext context) {
-    final rooms = _filteredRooms;
+    final now = widget.clock();
+    final rooms = [
+      for (final room in _filteredRooms) room.onDate(_selectedDate, now),
+    ];
 
     return PrimaryScrollController(
       controller: _scrollController,

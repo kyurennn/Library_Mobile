@@ -8,6 +8,7 @@ import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/models/event_model.dart';
+import 'package:library_mobile/data/models/room_model.dart';
 import 'package:library_mobile/data/models/user_model.dart';
 import 'package:library_mobile/data/services/event_service.dart';
 import 'package:library_mobile/data/services/library_service.dart';
@@ -16,6 +17,8 @@ import 'package:library_mobile/features/user/events/views/event_detail_view.dart
 import 'package:library_mobile/features/user/events/views/events_view.dart';
 import 'package:library_mobile/features/user/profile/views/library_location_detail_view.dart';
 import 'package:library_mobile/features/user/reservation/views/reservation_view.dart';
+import 'package:library_mobile/features/user/reservation/widgets/date_strip.dart';
+import 'package:library_mobile/features/user/reservation/widgets/session_sheet.dart';
 import 'package:library_mobile/features/user/rooms/views/rooms_view.dart';
 
 http.Response _jsonResponse(Object body, [int statusCode = 200]) {
@@ -205,6 +208,167 @@ void main() {
       final info = await LibraryService(client: api).getLibraryInfo();
       expect(info.name, 'Open Library Telkom University');
       expect(info.radiusMeters, 50);
+    });
+  });
+
+  group('Sesi ruangan yang sudah lewat', () {
+    const slots = [
+      {'id': 1, 'startTime': '08:00', 'endTime': '10:00'},
+      {'id': 2, 'startTime': '10:00', 'endTime': '12:00'},
+      {'id': 3, 'startTime': '13:00', 'endTime': '15:00'},
+      {'id': 4, 'startTime': '15:00', 'endTime': '17:00'},
+    ];
+
+    Map<String, dynamic> roomJson({List<int> booked = const []}) => {
+          'id': 1,
+          'code': 'meeting-a',
+          'name': 'Ruang Meeting Manterawu',
+          'type': 'MEETING',
+          'capacityMin': 2,
+          'capacityMax': 6,
+          'location': 'Lantai 5',
+          'facilities': ['Proyektor'],
+          'bookedSlotIds': booked,
+        };
+
+    // Buka halaman reservasi dengan jam WIB [clock]; hasilnya daftar body POST
+    Future<List<Map<String, dynamic>>> openReservationView(
+      WidgetTester tester,
+      DateTime Function() clock,
+    ) async {
+      tester.view.physicalSize = const Size(430, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      signInMember();
+      final posted = <Map<String, dynamic>>[];
+      final mockClient = MockClient((request) async {
+        if (request.url.path.endsWith('/api/rooms/availability')) {
+          return _jsonResponse({
+            'rooms': [roomJson()],
+            'timeSlots': slots,
+          });
+        }
+        if (request.url.path.endsWith('/api/reservations') &&
+            request.method == 'POST') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          posted.add(body);
+          return _jsonResponse({...body, 'id': 1, 'status': 'PENDING'}, 201);
+        }
+        return http.Response('Not found', 404);
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: ReservationView(
+            roomService: RoomService(client: ApiClient(client: mockClient)),
+            clock: clock,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return posted;
+    }
+
+    Finder inSheet(Finder finder) =>
+        find.descendant(of: find.byType(SessionSheet), matching: finder);
+
+    test('Room.onDate menandai sesi yang sudah dimulai seperti aturan server', () {
+      final room = Room.fromApiJson(roomJson(booked: [2, 4]), slots);
+      List<SessionStatus> statusAt(DateTime date, DateTime now) =>
+          room.onDate(date, now).sessions.map((s) => s.status).toList();
+
+      const free = SessionStatus.available;
+      const booked = SessionStatus.booked;
+      const passed = SessionStatus.passed;
+      final today = DateTime(2026, 12, 29);
+
+      expect(statusAt(today, DateTime(2026, 12, 29, 7, 59)),
+          [free, booked, free, booked]);
+      expect(statusAt(today, DateTime(2026, 12, 29, 12, 59)),
+          [passed, passed, free, booked]);
+      // Tepat pada jam mulai pun server sudah menolak
+      expect(statusAt(today, DateTime(2026, 12, 29, 13)),
+          [passed, passed, passed, booked]);
+      // Tanggal lain tidak terpengaruh jam sekarang
+      expect(statusAt(DateTime(2026, 12, 30), DateTime(2026, 12, 29, 23, 59)),
+          [free, booked, free, booked]);
+    });
+
+    test('Jam reservasi memakai WIB, termasuk saat tanggalnya sudah berganti', () {
+      expect(
+        ReservationDates.toWib(DateTime.utc(2026, 12, 31, 17, 30)),
+        DateTime(2027, 1, 1, 0, 30),
+      );
+      expect(
+        ReservationDates.upcoming(from: DateTime(2026, 12, 30, 23), count: 3),
+        [DateTime(2026, 12, 30), DateTime(2026, 12, 31), DateTime(2027)],
+      );
+    });
+
+    testWidgets('Hanya sesi yang belum mulai yang bisa dipesan hari ini', (tester) async {
+      final posted = await openReservationView(
+        tester,
+        () => DateTime(2026, 12, 29, 13, 11),
+      );
+
+      // Kartu menampilkan sisa sesi yang benar, bukan hanya sesi pagi
+      expect(find.text('1 Slot Tersisa'), findsOneWidget);
+      expect(find.text('15:00 - 17:00'), findsOneWidget);
+      expect(find.text('08:00 - 10:00'), findsNothing);
+
+      await tester.tap(find.text('Pilih Sesi'));
+      await tester.pumpAndSettle();
+      expect(inSheet(find.textContaining('Sudah Lewat')), findsNWidgets(3));
+      expect(inSheet(find.text('Sesi Sore · Terpilih')), findsOneWidget);
+
+      // Sesi yang sudah lewat tidak bisa dipilih
+      await tester.tap(inSheet(find.text('13:00 - 15:00')));
+      await tester.pumpAndSettle();
+      expect(inSheet(find.text('Sesi Sore · Terpilih')), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Keperluan Reservasi'),
+        'Belajar PPB',
+      );
+      await tester.tap(find.text('Konfirmasi Sesi'));
+      await tester.pumpAndSettle();
+      expect(posted.single['slotId'], 4);
+      expect(posted.single['date'], '2026-12-29');
+    });
+
+    testWidgets('Sesi yang mulai selagi halaman terbuka ikut ditandai lewat', (tester) async {
+      var now = DateTime(2026, 12, 29, 14, 59);
+      await openReservationView(tester, () => now);
+      expect(find.text('1 Slot Tersisa'), findsOneWidget);
+
+      now = DateTime(2026, 12, 29, 15);
+      await tester.tap(find.text('Pilih Sesi'));
+      await tester.pumpAndSettle();
+      expect(inSheet(find.textContaining('Sudah Lewat')), findsNWidgets(4));
+    });
+
+    testWidgets('Setelah sesi terakhir mulai, hanya hari berikutnya yang bisa dipesan', (tester) async {
+      await openReservationView(tester, () => DateTime(2026, 12, 29, 17, 5));
+      expect(find.text('Sesi Berakhir'), findsOneWidget);
+      expect(find.text('Penuh'), findsNothing);
+
+      await tester.tap(find.text('Pilih Sesi'));
+      await tester.pumpAndSettle();
+      final confirm = tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'Konfirmasi Sesi'),
+      );
+      expect(confirm.onPressed, isNull);
+      await tester.tap(find.text('Batal'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Besok'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sesi Berakhir'), findsNothing);
+      expect(find.text('Tersedia'), findsOneWidget);
+      expect(find.text('08:00 - 10:00'), findsOneWidget);
     });
   });
 
@@ -435,7 +599,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          home: ReservationView(roomService: roomService),
+          home: ReservationView(
+            roomService: roomService,
+            clock: () => DateTime(2026, 12, 27, 8),
+          ),
         ),
       );
       await tester.pumpAndSettle();

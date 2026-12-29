@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/data/models/room_model.dart';
@@ -138,10 +140,12 @@ class RoomCard extends StatelessWidget {
     final Widget content;
 
     if (available == 0) {
-      content = const Text(
-        'Penuh',
+      final ended =
+          room.sessions.isNotEmpty && room.sessions.every((s) => s.isPassed);
+      content = Text(
+        ended ? 'Sesi Berakhir' : 'Penuh',
         style: TextStyle(
-          color: AppColors.danger,
+          color: ended ? _textGrey : AppColors.danger,
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
         ),
@@ -197,15 +201,20 @@ class RoomCard extends StatelessWidget {
     );
   }
 
-  // Ringkasan maksimal 3 sesi pertama
+  // Ringkasan maksimal 3 sesi, mengutamakan yang belum lewat
   Widget _buildSessionSummary() {
-    final shown = room.sessions.take(3).toList();
+    final passed = room.sessions.takeWhile((s) => s.isPassed).length;
+    final skip = min(passed, max(0, room.sessions.length - 3));
+    final shown = room.sessions.skip(skip).take(3).toList();
 
     return Row(
       children: [
         for (int i = 0; i < shown.length; i++)
           Expanded(
-            child: _buildSummaryItem(shown[i], i == room.preselectedIndex),
+            child: _buildSummaryItem(
+              shown[i],
+              skip + i == room.preselectedIndex,
+            ),
           ),
       ],
     );
@@ -228,8 +237,10 @@ class RoomCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 3),
-          const Icon(Icons.lock_outline, color: _subGrey, size: 12),
+          if (!session.isPassed) ...[
+            const SizedBox(width: 3),
+            const Icon(Icons.lock_outline, color: _subGrey, size: 12),
+          ],
         ],
       );
     }

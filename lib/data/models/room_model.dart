@@ -1,6 +1,6 @@
 // Model data ruangan, sesi reservasi, dan riwayat reservasi ruangan
 
-enum SessionStatus { available, booked }
+enum SessionStatus { available, booked, passed }
 
 class RoomSession {
   final int? slotId;
@@ -20,6 +20,27 @@ class RoomSession {
   String get timeRange => '$start - $end';
 
   bool get isAvailable => status == SessionStatus.available;
+  bool get isPassed => status == SessionStatus.passed;
+
+  // Sama dengan aturan server: tepat pada jam mulai pun sesi sudah tidak bisa
+  // dipesan. [now] adalah jam WIB.
+  bool hasStarted(DateTime date, DateTime now) {
+    final parts = start.split(':');
+    final hour = int.tryParse(parts.first);
+    final minute = parts.length > 1 ? int.tryParse(parts[1]) : 0;
+    if (hour == null || minute == null) return false;
+    return !now.isBefore(
+      DateTime(date.year, date.month, date.day, hour, minute),
+    );
+  }
+
+  RoomSession _asPassed() => RoomSession(
+        slotId: slotId,
+        start: start,
+        end: end,
+        label: label,
+        status: SessionStatus.passed,
+      );
 
   static String inferLabel(String startTime) {
     final hour = int.tryParse(startTime.split(':').first) ?? 9;
@@ -63,6 +84,28 @@ class Room {
   });
 
   int get availableCount => sessions.where((s) => s.isAvailable).length;
+
+  // Ruangan untuk tanggal [date], dengan sesi yang sudah dimulai ditandai lewat
+  Room onDate(DateTime date, DateTime now) {
+    if (!sessions.any((s) => s.hasStarted(date, now))) return this;
+    return Room(
+      id: id,
+      apiId: apiId,
+      name: name,
+      category: category,
+      location: location,
+      imageAsset: imageAsset,
+      facilities: facilities,
+      minCapacity: minCapacity,
+      maxCapacity: maxCapacity,
+      sessionHours: sessionHours,
+      maxQuotaHours: maxQuotaHours,
+      sessions: [
+        for (final s in sessions) s.hasStarted(date, now) ? s._asPassed() : s,
+      ],
+      preselectedIndex: preselectedIndex,
+    );
+  }
 
   String get capacityText => minCapacity == maxCapacity
       ? '$minCapacity Orang'
