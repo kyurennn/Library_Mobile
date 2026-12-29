@@ -174,14 +174,14 @@ class _RegisterViewState extends State<RegisterView> {
                     AuthTextField(
                       controller: _passwordController,
                       label: 'Password',
-                      hint: 'Minimal 6 karakter',
+                      hint: 'Minimal 8 karakter',
                       icon: Icons.lock_outline_rounded,
                       obscure: _obscure,
                       enabled: !_loading,
                       textInputAction: TextInputAction.next,
                       validator: (v) {
                         if (v == null || v.isEmpty) return 'Password wajib diisi';
-                        if (v.length < 6) return 'Minimal 6 karakter';
+                        if (v.length < 8) return 'Minimal 8 karakter';
                         return null;
                       },
                       suffix: IconButton(
