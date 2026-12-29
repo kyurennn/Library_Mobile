@@ -123,8 +123,10 @@ class CatalogViewModel extends ChangeNotifier {
   String? get reservationError => _reservationError;
   List<BookReservation> get myReservations => List.unmodifiable(_reservations);
 
-  bool isReservedByMe(int bookId) =>
-      _reservations.any((r) => r.book.id == bookId);
+  BookReservation? reservationFor(int bookId) =>
+      _reservations.where((item) => item.book.id == bookId).firstOrNull;
+
+  bool isReservedByMe(int bookId) => reservationFor(bookId) != null;
 
   Future<ActionResult> _submit(Future<String> Function() action) async {
     if (_isLoading || _isSubmitting || !_hasLoaded) {
@@ -543,6 +545,13 @@ class CatalogViewModel extends ChangeNotifier {
       return ActionResult(
         success: false,
         message: 'Stok buku "${book.title}" sedang habis.',
+      );
+    }
+    final reservation = reservationFor(book.id);
+    if (reservation != null && !reservation.canBorrow(current)) {
+      return const ActionResult(
+        success: false,
+        message: 'Tunggu giliranmu di antrean reservasi.',
       );
     }
     if (isBookBorrowedByMe(book.id)) {

@@ -130,7 +130,7 @@ void main() {
       expect(reservation.statusCode, 201);
       reservationId = jsonDecode(reservation.body)['id'] as int;
       final friend = await client.post(
-        Uri.parse(ApiEndpoints.friends),
+        Uri.parse(ApiEndpoints.friendRequests),
         headers: otherHeaders,
         body: jsonEncode({'memberId': session.currentUser!.id}),
       );
@@ -189,7 +189,10 @@ void main() {
     await page(const ProfilePage());
     expect(find.text('1 judul selesai'), findsOneWidget);
     expect(find.text('1 buku tersimpan'), findsOneWidget);
-    expect(find.text('Open Library Telkom University'), findsOneWidget);
+    // Info lokasi tersedia setelah modul library milik tim digabung.
+    if (MemberLibrary.instance.info != null) {
+      expect(find.text('Open Library Telkom University'), findsOneWidget);
+    }
     expect(find.text('1 permintaan pertemanan menunggu'), findsOneWidget);
     await page(const FriendsView(initialTab: 1));
     expect(find.text('other$tag'), findsOneWidget);

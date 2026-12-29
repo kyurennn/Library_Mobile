@@ -574,21 +574,26 @@ class _DetailViewState extends State<DetailView> {
 
   Widget _buildAvailabilityBanner(BookModel book, CatalogViewModel vm) {
     final alreadyBorrowed = vm.isBookBorrowedByMe(book.id);
+    final reservation = vm.reservationFor(book.id);
+    final waiting = reservation != null && !reservation.canBorrow(book);
+    final available = book.isAvailable && !waiting;
     final Color accent = alreadyBorrowed
         ? _cyan
-        : book.isAvailable
+        : available
             ? _green
             : _amber;
     final IconData icon = alreadyBorrowed
         ? Icons.bookmark_added_rounded
-        : book.isAvailable
+        : available
             ? Icons.check_circle_outline_rounded
             : Icons.hourglass_empty_rounded;
     final String title = alreadyBorrowed
         ? 'Sedang Kamu Pinjam'
-        : book.isAvailable
+        : available
             ? 'Tersedia untuk Dipinjam'
-            : 'Stok Habis · Sedang Dipinjam';
+            : waiting
+                ? 'Menunggu giliran · Antrean ${reservation.position}'
+                : 'Stok Habis · Sedang Dipinjam';
     final String subtitle =
         '${book.availableCopies} tersedia dari ${book.totalCopies} eksemplar · ${book.activeLoans} sedang dipinjam';
 
@@ -807,6 +812,7 @@ class _DetailViewState extends State<DetailView> {
   Widget _buildActions(BookModel book, CatalogViewModel vm) {
     final alreadyBorrowed = vm.isBookBorrowedByMe(book.id);
     final limitReached = vm.isLoanLimitReached;
+    final reservation = vm.reservationFor(book.id);
 
     String buttonLabel;
     IconData buttonIcon;
@@ -822,17 +828,16 @@ class _DetailViewState extends State<DetailView> {
       buttonLabel = 'Sedang Kamu Pinjam';
       buttonIcon = Icons.check_circle_rounded;
       helperNote = 'Kembalikan buku ini terlebih dahulu sebelum meminjam lagi.';
+    } else if (reservation != null && !reservation.canBorrow(book)) {
+      buttonLabel = 'Lihat Reservasi';
+      buttonIcon = Icons.bookmark_added_rounded;
+      helperNote = 'Nomor antrean kamu ${reservation.position}.';
+      onPressed = () => Navigator.pushNamed(context, AppRoutes.bookReservations);
     } else if (book.availableCopies == 0) {
       if (vm.isUsingFallback) {
         buttonLabel = 'Stok Sedang Habis';
         buttonIcon = Icons.cloud_off;
         helperNote = 'Reservasi memerlukan koneksi ke server.';
-      } else if (vm.isReservedByMe(book.id)) {
-        buttonLabel = 'Lihat Reservasi';
-        buttonIcon = Icons.bookmark_added_rounded;
-        helperNote = 'Kamu sudah masuk antrean buku ini.';
-        onPressed = () =>
-            Navigator.pushNamed(context, AppRoutes.bookReservations);
       } else {
         buttonLabel = 'Reservasi';
         buttonIcon = Icons.bookmark_add_outlined;
