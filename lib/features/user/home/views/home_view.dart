@@ -19,12 +19,17 @@ import 'package:library_mobile/features/user/profile/views/borrowing_list_page.d
 import 'package:library_mobile/features/user/profile/widgets/extend_loan_dialog.dart';
 import 'package:provider/provider.dart';
 
-class HomeView extends StatelessWidget {
+class HomeView extends StatefulWidget {
   // Dipanggil saat foto profil ditekan (mis. pindah ke tab Akun)
   final VoidCallback? onProfileTap;
 
   const HomeView({super.key, this.onProfileTap});
 
+  @override
+  State<HomeView> createState() => _HomeViewState();
+}
+
+class _HomeViewState extends State<HomeView> {
   // Skema warna Soft Daylight Academic
   static const Color _bg = AppColors.bg;
   static const Color _cardBg = AppColors.card;
@@ -59,35 +64,61 @@ class HomeView extends StatelessWidget {
     ),
   ];
 
+  final _eventsKey = GlobalKey<_HomeEventsSectionState>();
+
+  // Tarik ke bawah untuk memuat ulang seluruh isi Beranda
+  Future<void> _refresh() async {
+    final catalog = context.read<CatalogViewModel>();
+    final library = MemberLibrary.instance;
+    await Future.wait([
+      catalog.refresh(),
+      library.loadInfo(),
+      library.loadNotifications(),
+      ?_eventsKey.currentState?._load(),
+    ]);
+    if (!mounted) return;
+
+    final failed =
+        (catalog.errorMessage != null && !catalog.isUsingFallback) ||
+        library.infoError != null ||
+        library.notificationsError != null ||
+        _eventsKey.currentState?._error != null;
+    if (failed) _notify(context, 'Sebagian data gagal dimuat ulang.');
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _bg,
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 12),
-                _buildHeader(context),
-                const SizedBox(height: 22),
-                _buildServiceMenu(context),
-                const SizedBox(height: 22),
-                _buildActiveLoanCard(context),
-                const SizedBox(height: 24),
-                ListenableBuilder(
-                  listenable: MemberLibrary.instance,
-                  builder: (context, _) => _buildMapCard(context),
-                ),
-                const SizedBox(height: 24),
-                _buildEventList(context),
-                const SizedBox(height: 28),
-              ],
+        child: RefreshIndicator(
+          color: _cyan,
+          onRefresh: _refresh,
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 12),
+                  _buildHeader(context),
+                  const SizedBox(height: 22),
+                  _buildServiceMenu(context),
+                  const SizedBox(height: 22),
+                  _buildActiveLoanCard(context),
+                  const SizedBox(height: 24),
+                  ListenableBuilder(
+                    listenable: MemberLibrary.instance,
+                    builder: (context, _) => _buildMapCard(context),
+                  ),
+                  const SizedBox(height: 24),
+                  _HomeEventsSection(key: _eventsKey),
+                  const SizedBox(height: 28),
+                ],
+              ),
             ),
           ),
         ),
@@ -96,8 +127,8 @@ class HomeView extends StatelessWidget {
   }
 
   void _handleProfileTap(BuildContext context) {
-    if (onProfileTap != null) {
-      onProfileTap!();
+    if (widget.onProfileTap != null) {
+      widget.onProfileTap!();
     } else {
       MainView.switchTab(context, 3);
     }
@@ -223,7 +254,7 @@ class HomeView extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: _services
               .map((item) => _buildServiceItem(context, item))
               .toList(),
@@ -258,13 +289,18 @@ class HomeView extends StatelessWidget {
               child: Icon(item.icon, color: _cyan, size: 28),
             ),
             const SizedBox(height: 8),
-            Text(
-              item.label,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: _textPrimary,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  item.label,
+                  style: const TextStyle(
+                    color: _textPrimary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ),
           ],
@@ -550,6 +586,13 @@ class HomeView extends StatelessWidget {
                         height: 1.4,
                       ),
                     ),
+                    if (info == null && library.infoError != null)
+                      TextButton.icon(
+                        onPressed: library.loadInfo,
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: const Text('Coba Lagi'),
+                        style: TextButton.styleFrom(foregroundColor: _gold),
+                      ),
                     const SizedBox(height: 14),
                     InkWell(
                       onTap: () =>
@@ -597,11 +640,6 @@ class HomeView extends StatelessWidget {
     );
   }
 
-  // Bagian daftar agenda & kabar perpustakaan (mengambil dari API saat online)
-  Widget _buildEventList(BuildContext context) {
-    return const _HomeEventsSection();
-  }
-
   void _notify(BuildContext context, String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
@@ -609,8 +647,9 @@ class HomeView extends StatelessWidget {
   }
 }
 
+// Daftar agenda & kabar perpustakaan (mengambil dari API saat online)
 class _HomeEventsSection extends StatefulWidget {
-  const _HomeEventsSection();
+  const _HomeEventsSection({super.key});
 
   @override
   State<_HomeEventsSection> createState() => _HomeEventsSectionState();
@@ -753,8 +792,10 @@ class _HomeEventsSectionState extends State<_HomeEventsSection> {
                   child: Row(
                     children: [
                       Container(
-                        width: 48,
-                        height: 52,
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 52,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.subtle,
                           borderRadius: BorderRadius.circular(10),

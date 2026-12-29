@@ -6,7 +6,7 @@ class FriendModel {
   final String id;
   final String name;
   final String memberCode;
-  final String zone;
+  final String zone; // Kosong bila lokasinya tidak dikirim server
   final bool isOnline;
   final String? avatarAsset;
   final DateTime? requestedAt;
@@ -37,7 +37,7 @@ class FriendModel {
       id: (json['id'] ?? '').toString(),
       name: (profile['name'] ?? profile['username'] ?? '') as String,
       memberCode: profile['memberCode'] as String? ?? '',
-      zone: profile['zone'] as String? ?? 'Lokasi tidak dibagikan',
+      zone: profile['zone'] as String? ?? '',
       isOnline: profile['isOnline'] as bool? ?? false,
       requestedAt: DateTime.tryParse(
         (json['requestedAt'] ?? json['createdAt']) as String? ?? '',

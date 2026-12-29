@@ -110,6 +110,7 @@ class _FriendsViewState extends State<FriendsView>
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: _cardBg,
+        scrollable: true,
         title: const Text(
           'Hapus teman?',
           style: TextStyle(color: _textPrimary, fontWeight: FontWeight.bold),
@@ -265,28 +266,30 @@ class _FriendsViewState extends State<FriendsView>
                           : friend.memberCode,
                       style: const TextStyle(color: _textGrey, fontSize: 12),
                     ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.location_on_outlined,
-                          color: _cyan,
-                          size: 14,
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            friend.zone,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: _textGrey,
-                              fontSize: 12,
+                    if (friend.zone.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_outlined,
+                            color: _cyan,
+                            size: 14,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              friend.zone,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: _textGrey,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -361,7 +364,10 @@ class _FriendsViewState extends State<FriendsView>
                         Text(
                           req.memberCode.isEmpty
                               ? 'Ingin berteman denganmu'
-                              : '${req.memberCode} · ${req.zone}',
+                              : [
+                                  req.memberCode,
+                                  if (req.zone.isNotEmpty) req.zone,
+                                ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -555,8 +561,9 @@ class _FriendsViewState extends State<FriendsView>
     String? actionLabel,
     VoidCallback? onAction,
   }) {
+    // Bisa digeser karena ruangnya sempit saat keyboard terbuka
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -565,6 +572,7 @@ class _FriendsViewState extends State<FriendsView>
             const SizedBox(height: 14),
             Text(
               title,
+              textAlign: TextAlign.center,
               style: const TextStyle(
                 color: _textPrimary,
                 fontSize: 16,
