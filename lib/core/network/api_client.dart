@@ -134,7 +134,8 @@ class ApiClient {
     http.Response response;
     try {
       response = await request().timeout(_timeout);
-    } on SocketException {
+    } on IOException {
+      // Mencakup koneksi putus dan sertifikat yang ditolak
       throw const ApiException(
         'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.',
       );
@@ -153,7 +154,14 @@ class ApiClient {
       if (response.statusCode == 204 || response.body.trim().isEmpty) {
         return null;
       }
-      return jsonDecode(response.body);
+      try {
+        return jsonDecode(response.body);
+      } on FormatException {
+        // Biasanya halaman HTML dari Wi-Fi yang minta login dulu
+        throw const ApiException(
+          'Jawaban server tidak bisa dibaca. Periksa koneksi internet Anda.',
+        );
+      }
     }
 
     if (response.statusCode == 401 && expireOn401 && _session.isAuthenticated) {
@@ -179,6 +187,10 @@ class ApiClient {
     }
     if (response.statusCode == 429) {
       return 'Terlalu banyak permintaan. Coba lagi sebentar.';
+    }
+    // Render menjawab begini selagi server baru dinyalakan
+    if (response.statusCode >= 502 && response.statusCode <= 504) {
+      return 'Server sedang disiapkan. Coba lagi sebentar.';
     }
     return 'Permintaan gagal (${response.statusCode}).';
   }

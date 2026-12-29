@@ -82,7 +82,7 @@ class _LoginViewState extends State<LoginView> {
       if (mounted) {
         setState(() {
           _error = e.isUnauthorized
-              ? 'Username atau password salah.'
+              ? 'Username, password, atau peran tidak sesuai.'
               : e.message;
         });
       }
@@ -433,30 +433,33 @@ class _LoginViewState extends State<LoginView> {
   }
 
   Widget _buildRegisterRow() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const Text(
-          'Belum punya akun?',
-          style: TextStyle(color: AuthPalette.grey, fontSize: 13.5),
-        ),
-        TextButton(
-          onPressed: _loading ? null : _openRegister,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    return Center(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          const Text(
+            'Belum punya akun?',
+            style: TextStyle(color: AuthPalette.grey, fontSize: 13.5),
           ),
-          child: const Text(
-            'Daftar',
-            style: TextStyle(
-              color: AuthPalette.cyan,
-              fontSize: 13.5,
-              fontWeight: FontWeight.bold,
+          TextButton(
+            onPressed: _loading ? null : _openRegister,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text(
+              'Daftar',
+              style: TextStyle(
+                color: AuthPalette.cyan,
+                fontSize: 13.5,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
