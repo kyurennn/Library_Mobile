@@ -31,14 +31,14 @@ class _BookReservationsViewState extends State<BookReservationsView> {
   static const _text = AppColors.textPrimary;
   static const _muted = AppColors.textSecondary;
 
-  Future<void> _confirmCancel(
-    BuildContext context,
-    BookReservation reservation,
-  ) async {
+  // Memakai context halaman, karena kartu antreannya diganti saat daftar dimuat
+  // ulang sehingga pesan hasilnya tidak sempat tampil
+  Future<void> _confirmCancel(BookReservation reservation) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: _card,
+        scrollable: true,
         title: const Text(
           'Batalkan reservasi?',
           style: TextStyle(color: _text, fontWeight: FontWeight.bold),
@@ -62,11 +62,11 @@ class _BookReservationsViewState extends State<BookReservationsView> {
         ],
       ),
     );
-    if (!context.mounted || confirmed != true) return;
+    if (!mounted || confirmed != true) return;
     final result = await context.read<CatalogViewModel>().cancelReservation(
       reservation.id,
     );
-    if (!context.mounted) return;
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(result.message)));
   }
@@ -207,7 +207,7 @@ class _BookReservationsViewState extends State<BookReservationsView> {
                           child: TextButton(
                             onPressed: vm.isSubmitting
                                 ? null
-                                : () => _confirmCancel(context, reservation),
+                                : () => _confirmCancel(reservation),
                             child: const Text(
                               'Batalkan Reservasi',
                               style: TextStyle(color: _red),
