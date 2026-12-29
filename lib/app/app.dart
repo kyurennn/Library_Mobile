@@ -84,6 +84,11 @@ class _AppState extends State<App> {
         darkTheme: AppTheme.lightTheme,
         themeMode: ThemeMode.light,
         initialRoute: _initialRoute,
+        // Tanpa ini Flutter menaruh '/' (Beranda) di bawah rute awal, sehingga
+        // tombol Back di Login atau halaman petugas membuka Beranda.
+        onGenerateInitialRoutes: (_) => [
+          AppRoutes.onGenerateRoute(RouteSettings(name: _initialRoute)),
+        ],
         onGenerateRoute: AppRoutes.onGenerateRoute,
       ),
     );
