@@ -20,13 +20,17 @@ class ApiEndpoints {
   static String bookDetail(int id) => '$baseUrl/books/$id';
   static const String categories = '$baseUrl/categories';
   static const String events = '$baseUrl/events';
+  static String eventDetail(int id) => '$baseUrl/events/$id';
   static const String libraryStats = '$baseUrl/library/stats';
+  static const String libraryInfo = '$baseUrl/library/info';
   static const String rooms = '$baseUrl/rooms';
+  static const String roomAvailability = '$rooms/availability';
 
   static const String loans = '$baseUrl/loans';
   static const String myLoans = '$baseUrl/loans/mine';
   static String returnLoan(int id) => '$baseUrl/loans/$id/return';
 
+  static String payFine(int id) => '$baseUrl/loans/$id/pay-fine';
   static String extendLoan(int id) => '$baseUrl/loans/$id/extend';
 
   static const String bookReservations = '$baseUrl/book-reservations';
@@ -34,5 +38,21 @@ class ApiEndpoints {
   static String cancelBookReservation(int id) => '$bookReservations/$id';
 
   static const String reservations = '$baseUrl/reservations';
+  static const String savedBooks = '$baseUrl/saved-books';
+  static const String friends = '$baseUrl/friends';
+  static const String friendRequests = '$friends/requests';
+  static const String friendSearch = '$friends/search';
+  static String acceptFriendRequest(String id) => '$friendRequests/$id/accept';
+  static String declineFriendRequest(String id) =>
+      '$friendRequests/$id/decline';
+  static String removeFriend(String id) => '$friends/$id';
+
+  static const String notifications = '$baseUrl/notifications';
+  static String readNotification(String id) => '$notifications/$id/read';
+  static const String readAllNotifications = '$notifications/read-all';
   static const String members = '$baseUrl/members';
+
+  static const String locationZones = '$baseUrl/locations/zones';
+  static const String myLocation = '$baseUrl/locations/me';
+  static const String locationMap = '$baseUrl/locations/map';
 }

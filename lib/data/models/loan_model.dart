@@ -57,6 +57,19 @@ class LoanMemberSummary {
   }
 }
 
+enum FinePaymentMethod {
+  qris('QRIS', 'QRIS'),
+  va('VA', 'Virtual Account'),
+  loket('LOKET', 'Bayar di Loket');
+
+  const FinePaymentMethod(this.code, this.label);
+  final String code;
+  final String label;
+
+  static FinePaymentMethod? parse(Object? raw) =>
+      values.where((item) => item.code == raw).firstOrNull;
+}
+
 class LoanModel {
   final int id;
   final int bookId;
@@ -72,6 +85,8 @@ class LoanModel {
   final int lateDays;
   final int fineAmount;
   final int fineEstimate;
+  final DateTime? finePaidAt;
+  final FinePaymentMethod? finePaymentMethod;
   final int renewalCount;
   final bool hasOtherReservation;
 
@@ -90,6 +105,8 @@ class LoanModel {
     required this.lateDays,
     required this.fineAmount,
     required this.fineEstimate,
+    this.finePaidAt,
+    this.finePaymentMethod,
     this.renewalCount = 0,
     this.hasOtherReservation = false,
   });
@@ -116,7 +133,7 @@ class LoanModel {
 
   // Pakai lateDays dari server jika ada, jika belum hitung dari tanggal dueAt
   int effectiveLateDays({DateTime? now}) {
-    if (lateDays > 0) return lateDays;
+    if (!isActive || lateDays > 0) return lateDays;
     final left = daysUntilDue(now: now);
     if (left != null && left < 0) return -left;
     return 0;
@@ -124,6 +141,7 @@ class LoanModel {
 
   // Tarif denda Rp1.000/hari mengikuti aturan perpustakaan
   int effectiveFine({DateTime? now, int finePerDay = defaultFinePerDay}) {
+    if (finePaidAt != null) return 0;
     if (fineEstimate > 0) return fineEstimate;
     if (fineAmount > 0) return fineAmount;
     return effectiveLateDays(now: now) * finePerDay;
@@ -149,6 +167,8 @@ class LoanModel {
 
   factory LoanModel.fromJson(Map<String, dynamic> json) {
     return LoanModel(
+      finePaidAt: DateTime.tryParse(json['finePaidAt'] as String? ?? '')?.toLocal(),
+      finePaymentMethod: FinePaymentMethod.parse(json['finePaymentMethod']),
       renewalCount: (json['renewalCount'] as num?)?.toInt() ?? 0,
       hasOtherReservation: json['hasOtherReservation'] == true,
       id: (json['id'] as num?)?.toInt() ?? 0,

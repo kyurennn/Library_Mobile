@@ -48,12 +48,17 @@ class MapPerson {
   final String zone;
   final String? avatarAsset;
   final bool isFriend;
+  // Koordinat dari server; kosong pada data dummy (dipakai posisi zonanya)
+  final double? latitude;
+  final double? longitude;
 
   const MapPerson({
     required this.name,
     required this.zone,
     this.avatarAsset,
     required this.isFriend,
+    this.latitude,
+    this.longitude,
   });
 
   String get shortName => name.split(' ').first;

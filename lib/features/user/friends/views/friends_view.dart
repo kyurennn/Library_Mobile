@@ -1,6 +1,10 @@
+import 'dart:async';
+
+import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
-import 'package:library_mobile/data/dummy/friend_dummy.dart';
+import 'package:library_mobile/app/config/theme.dart';
+import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/data/models/friend_model.dart';
 import 'package:library_mobile/features/user/map/widgets/friend_avatar.dart';
 
@@ -15,20 +19,68 @@ class FriendsView extends StatefulWidget {
 
 class _FriendsViewState extends State<FriendsView>
     with SingleTickerProviderStateMixin {
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _textGrey = Color(0xFF8E9BAE);
-  static const Color _red = Color(0xFFF87171);
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _cyan = AppColors.primary;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
+  static const Color _red = AppColors.danger;
 
   late final TabController _tabController;
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
+  final _library = MemberLibrary.instance;
+  Timer? _debounce;
+  List<FriendModel> _results = [];
+  String? _searchError;
+  bool _busy = false;
+  bool _searching = false;
+
+  void _search(String value) {
+    _debounce?.cancel();
+    setState(() {
+      _query = value;
+      _results = [];
+      _searchError = null;
+      _searching = !_library.offline && value.trim().length >= 2;
+    });
+    if (!_searching) return;
+    _debounce = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final results = await _library.search(value);
+        if (mounted && _query == value) setState(() => _results = results);
+      } catch (_) {
+        if (mounted && _query == value) {
+          setState(() => _searchError = 'Gagal mencari anggota.');
+        }
+      } finally {
+        if (mounted && _query == value) setState(() => _searching = false);
+      }
+    });
+  }
+
+  Future<void> _update(Future<String> Function() action) async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      final result = await action();
+      if (!mounted) return;
+      if (!_library.offline) _search(_query);
+      _showSnack(result);
+    } on ApiException catch (error) {
+      if (mounted) _showSnack(error.message);
+    } catch (_) {
+      if (mounted) _showSnack('Perubahan pertemanan gagal disimpan.');
+    } finally {
+      _busy = false;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _library.loadFriends();
     final safeIndex = widget.initialTab.clamp(0, 2);
     _tabController = TabController(
       length: 3,
@@ -39,6 +91,7 @@ class _FriendsViewState extends State<FriendsView>
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _tabController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -59,19 +112,16 @@ class _FriendsViewState extends State<FriendsView>
         backgroundColor: _cardBg,
         title: const Text(
           'Hapus teman?',
-          style: TextStyle(color: Colors.white),
+          style: TextStyle(color: _textPrimary, fontWeight: FontWeight.bold),
         ),
         content: Text(
           '${friend.name} akan dihapus dari daftar temanmu.',
-          style: const TextStyle(color: Colors.white70),
+          style: const TextStyle(color: _textGrey),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text(
-              'Batal',
-              style: TextStyle(color: Colors.white70),
-            ),
+            child: const Text('Batal', style: TextStyle(color: _textGrey)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -81,94 +131,38 @@ class _FriendsViewState extends State<FriendsView>
       ),
     );
     if (!mounted || confirmed != true) return;
-    FriendDummy.removeFriend(friend.id);
-    _showSnack('${friend.name} dihapus dari daftar teman.');
-  }
-
-  // shortcut: input kode QR manual, ganti dengan scanner kamera saat package kamera ditambahkan.
-  Future<void> _openQrDialog() async {
-    var qrValue = '';
-    final submitted = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: _cardBg,
-        title: const Text(
-          'Tambah lewat QR Kartu',
-          style: TextStyle(color: Colors.white, fontSize: 17),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Masukkan kode ID kartu hasil pindai QR anggota.',
-              style: TextStyle(color: _textGrey, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              autofocus: true,
-              onChanged: (val) => qrValue = val,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                hintText: '#103022400305',
-                hintStyle: const TextStyle(color: _textGrey),
-                filled: true,
-                fillColor: _bg,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: _cardBorder),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: _cardBorder),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: _cyan),
-                ),
-              ),
-              onSubmitted: (val) => Navigator.pop(dialogContext, val),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text(
-              'Batal',
-              style: TextStyle(color: Colors.white70),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, qrValue),
-            child: const Text('Tambahkan', style: TextStyle(color: _cyan)),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || submitted == null) return;
-    _showSnack(FriendDummy.addByQuery(submitted));
+    await _update(() => _library.remove(friend));
   }
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
-      valueListenable: FriendDummy.changes,
+      valueListenable: MemberLibrary.instance,
       builder: (context, _, _) {
-        final friends = FriendDummy.friends;
-        final requests = FriendDummy.requests;
-        final directory = FriendDummy.searchDirectory(_query);
+        final friends = MemberLibrary.instance.friends;
+        final requests = MemberLibrary.instance.requests;
+        final directory = _library.offline
+            ? _library.directory
+                  .where(
+                    (f) =>
+                        f.name.toLowerCase().contains(
+                          _query.toLowerCase().trim(),
+                        ) ||
+                        f.memberCode.contains(_query.trim()),
+                  )
+                  .toList()
+            : _results;
 
         return Scaffold(
           backgroundColor: _bg,
           appBar: AppBar(
             backgroundColor: _bg,
-            foregroundColor: Colors.white,
+            foregroundColor: _textPrimary,
             elevation: 0,
             title: const Text(
               'Teman',
               style: TextStyle(
-                color: Colors.white,
+                color: _textPrimary,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -194,14 +188,24 @@ class _FriendsViewState extends State<FriendsView>
             ),
           ),
           body: SafeArea(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _buildFriendList(friends),
-                _buildRequestList(requests),
-                _buildAddFriendTab(directory),
-              ],
-            ),
+            child: _library.friendsError != null
+                ? _buildEmptyState(
+                    icon: Icons.cloud_off_outlined,
+                    title: _library.friendsError!,
+                    subtitle: 'Periksa koneksi internet dan muat ulang.',
+                    actionLabel: 'Coba lagi',
+                    onAction: _library.loadFriends,
+                  )
+                : !_library.friendsLoaded
+                ? const Center(child: CircularProgressIndicator())
+                : TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildFriendList(friends),
+                      _buildRequestList(requests),
+                      _buildAddFriendTab(directory),
+                    ],
+                  ),
           ),
         );
       },
@@ -249,14 +253,16 @@ class _FriendsViewState extends State<FriendsView>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: _textPrimary,
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      friend.memberCode,
+                      friend.memberCode.isEmpty
+                          ? 'Anggota perpustakaan'
+                          : friend.memberCode,
                       style: const TextStyle(color: _textGrey, fontSize: 12),
                     ),
                     const SizedBox(height: 4),
@@ -274,7 +280,7 @@ class _FriendsViewState extends State<FriendsView>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: Colors.white70,
+                              color: _textGrey,
                               fontSize: 12,
                             ),
                           ),
@@ -346,14 +352,16 @@ class _FriendsViewState extends State<FriendsView>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: _textPrimary,
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${req.memberCode} · ${req.zone}',
+                          req.memberCode.isEmpty
+                              ? 'Ingin berteman denganmu'
+                              : '${req.memberCode} · ${req.zone}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -372,11 +380,10 @@ class _FriendsViewState extends State<FriendsView>
                   Expanded(
                     child: OutlinedButton(
                       onPressed: () {
-                        FriendDummy.rejectRequest(req.id);
-                        _showSnack('Permintaan dari ${req.name} ditolak.');
+                        _update(() => _library.remove(req));
                       },
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white70,
+                        foregroundColor: _textGrey,
                         minimumSize: const Size.fromHeight(44),
                         side: const BorderSide(color: _cardBorder),
                         shape: RoundedRectangleBorder(
@@ -390,12 +397,11 @@ class _FriendsViewState extends State<FriendsView>
                   Expanded(
                     child: ElevatedButton(
                       onPressed: () {
-                        FriendDummy.acceptRequest(req.id);
-                        _showSnack('${req.name} sekarang berteman denganmu.');
+                        _update(() => _library.accept(req));
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _cyan,
-                        foregroundColor: _bg,
+                        foregroundColor: Colors.white,
                         minimumSize: const Size.fromHeight(44),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
@@ -418,91 +424,59 @@ class _FriendsViewState extends State<FriendsView>
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: (value) => setState(() => _query = value),
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
-                  cursorColor: _cyan,
-                  decoration: InputDecoration(
-                    hintText: 'Cari nama atau ID kartu...',
-                    hintStyle: const TextStyle(color: _textGrey, fontSize: 14),
-                    prefixIcon: const Icon(
-                      Icons.search,
-                      color: _textGrey,
-                      size: 20,
-                    ),
-                    suffixIcon: _query.isNotEmpty
-                        ? IconButton(
-                            tooltip: 'Hapus pencarian',
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _query = '');
-                            },
-                            icon: const Icon(
-                              Icons.close,
-                              color: _textGrey,
-                              size: 18,
-                            ),
-                          )
-                        : null,
-                    filled: true,
-                    fillColor: _cardBg,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: _cardBorder),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: _cardBorder),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: _cyan),
-                    ),
-                  ),
-                ),
+          child: TextField(
+            controller: _searchController,
+            onChanged: _search,
+            style: const TextStyle(color: _textPrimary, fontSize: 14),
+            cursorColor: _cyan,
+            decoration: InputDecoration(
+              hintText: 'Cari nama, username, atau ID kartu...',
+              hintStyle: const TextStyle(color: _textGrey, fontSize: 14),
+              prefixIcon: const Icon(Icons.search, color: _textGrey, size: 20),
+              suffixIcon: _query.isNotEmpty
+                  ? IconButton(
+                      tooltip: 'Hapus pencarian',
+                      onPressed: () {
+                        _searchController.clear();
+                        _search('');
+                      },
+                      icon: const Icon(Icons.close, color: _textGrey, size: 18),
+                    )
+                  : null,
+              filled: true,
+              fillColor: _cardBg,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
               ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: OutlinedButton(
-                  onPressed: _openQrDialog,
-                  style: OutlinedButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    backgroundColor: _cardBg,
-                    side: const BorderSide(color: _cardBorder),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Tooltip(
-                    message: 'Tambah via QR',
-                    child: Icon(
-                      Icons.qr_code_scanner_rounded,
-                      color: _cyan,
-                      size: 22,
-                    ),
-                  ),
-                ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: _cardBorder),
               ),
-            ],
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: _cardBorder),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: _cyan),
+              ),
+            ),
           ),
         ),
         Expanded(
-          child: results.isEmpty
+          child: _searching
+              ? const Center(child: CircularProgressIndicator())
+              : results.isEmpty
               ? _buildEmptyState(
                   icon: Icons.person_search_outlined,
-                  title: 'Anggota tidak ditemukan',
+                  title:
+                      _searchError ??
+                      (_query.trim().length < 2
+                          ? 'Ketik minimal dua karakter'
+                          : 'Anggota tidak ditemukan'),
                   subtitle:
-                      'Coba cari dengan nama lengkap atau nomor ID kartu.',
+                      'Coba cari dengan nama, username, atau nomor ID kartu.',
                 )
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -534,14 +508,16 @@ class _FriendsViewState extends State<FriendsView>
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: _textPrimary,
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  member.memberCode,
+                                  member.memberCode.isEmpty
+                                      ? 'Anggota perpustakaan'
+                                      : member.memberCode,
                                   style: const TextStyle(
                                     color: _textGrey,
                                     fontSize: 12,
@@ -553,10 +529,7 @@ class _FriendsViewState extends State<FriendsView>
                           const SizedBox(width: 8),
                           TextButton.icon(
                             onPressed: () {
-                              FriendDummy.addFromDirectory(member.id);
-                              _showSnack(
-                                '${member.name} ditambahkan ke daftar teman.',
-                              );
+                              _update(() => _library.add(member));
                             },
                             style: TextButton.styleFrom(
                               foregroundColor: _cyan,
@@ -593,7 +566,7 @@ class _FriendsViewState extends State<FriendsView>
             Text(
               title,
               style: const TextStyle(
-                color: Colors.white,
+                color: _textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
               ),
@@ -610,7 +583,7 @@ class _FriendsViewState extends State<FriendsView>
                 onPressed: onAction,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _cyan,
-                  foregroundColor: _bg,
+                  foregroundColor: Colors.white,
                   minimumSize: const Size(160, 44),
                 ),
                 child: Text(actionLabel),

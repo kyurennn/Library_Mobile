@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:library_mobile/app/config/routes.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
 import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
+import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
@@ -25,12 +27,13 @@ class MapView extends StatefulWidget {
 }
 
 class _MapViewState extends State<MapView> {
-  static const Color _bg = Color(0xFF0B132B);
-  static const Color _cardBg = Color(0xFF131D33);
-  static const Color _cardBorder = Color(0xFF1E2D4A);
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _green = Color(0xFF10B981);
-  static const Color _textGrey = Color(0xFF8E9BAE);
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _cardBorder = AppColors.border;
+  static const Color _cyan = AppColors.primary;
+  static const Color _green = AppColors.success;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
 
   final LocationViewModel _location = LocationViewModel.instance;
   final TextEditingController _search = TextEditingController();
@@ -42,16 +45,24 @@ class _MapViewState extends State<MapView> {
   LiveMapStyle _mapStyle = LiveMapStyle.standard;
   bool _navigating = false;
 
-  MapFloor get _floor => MapDummy.floors[_floorIndex];
+  // Kosong selama zona dari server belum termuat
+  MapFloor? get _floor {
+    final floors = _location.floors;
+    return floors.isEmpty
+        ? null
+        : floors[_floorIndex.clamp(0, floors.length - 1)];
+  }
 
   @override
   void initState() {
     super.initState();
     _location.syncAccount();
+    _location.startLive();
   }
 
   @override
   void dispose() {
+    _location.stopLive();
     _search.dispose();
     _scrollController.dispose();
     _mapController.dispose();
@@ -62,23 +73,24 @@ class _MapViewState extends State<MapView> {
   MapZone? get _searchedZone {
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return null;
-    for (final zone in MapDummy.zones) {
+    for (final zone in _location.zones) {
       if (zone.name.toLowerCase().contains(q)) return zone;
     }
     return null;
   }
 
-  MapZone get _targetZone {
+  MapZone? get _targetZone {
+    final floor = _floor;
     return _searchedZone ??
-        MapDummy.zoneByName(_floor.zoneName) ??
-        MapDummy.zones.first;
+        (floor == null ? null : _location.zoneByName(floor.zoneName));
   }
 
   List<LatLng> get _activeRoutePoints {
     if (!_navigating) return const [];
-    final start = _location.activePoint ?? MapDummy.zones[1].point;
-    final end = _targetZone.point;
-    if (start == end) return const [];
+    // Tanpa posisi sendiri, rute dimulai dari titik pusat gedung
+    final start = _location.activePoint ?? MapDummy.libraryCenter;
+    final end = _targetZone?.point;
+    if (end == null || start == end) return const [];
     return [start, end];
   }
 
@@ -111,7 +123,7 @@ class _MapViewState extends State<MapView> {
     final q = value.trim().toLowerCase();
     final floor = q.isEmpty
         ? -1
-        : MapDummy.floors.indexWhere(
+        : _location.floors.indexWhere(
             (f) => f.zoneName.toLowerCase().contains(q),
           );
     setState(() {
@@ -136,19 +148,19 @@ class _MapViewState extends State<MapView> {
         backgroundColor: _cardBg,
         title: const Text(
           'Bagikan lokasimu?',
-          style: TextStyle(color: Colors.white, fontSize: 17),
+          style: TextStyle(color: _textPrimary, fontSize: 17, fontWeight: FontWeight.bold),
         ),
         content: const Text(
           'Anggota lain hanya dapat melihat posisimu saat berada di area '
           'Open Library Telkom University (radius 50m). Jika kamu berada di '
           'luar radius, posisimu otomatis disembunyikan. Kamu juga bisa '
           'memilih tampil anonim dan mematikannya kapan saja.',
-          style: TextStyle(color: Colors.white70, height: 1.4),
+          style: TextStyle(color: _textGrey, height: 1.4),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Batal', style: TextStyle(color: Colors.white70)),
+            child: const Text('Batal', style: TextStyle(color: _textGrey)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -197,18 +209,18 @@ class _MapViewState extends State<MapView> {
                 child: Text(
                   'Check-in Zona Manual',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: _textPrimary,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
-              for (final zone in MapDummy.zones)
+              for (final zone in _location.zones)
                 ListTile(
                   leading: const Icon(Icons.place_outlined, color: _cyan),
                   title: Text(
                     zone.name,
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    style: const TextStyle(color: _textPrimary, fontSize: 14),
                   ),
                   trailing: zone.name == _location.myZone?.name
                       ? const Icon(Icons.check, color: _green)
@@ -221,7 +233,11 @@ class _MapViewState extends State<MapView> {
       ),
     );
     if (!mounted || zone == null) return;
-    _location.checkIn(zone);
+    final error = _location.checkIn(zone);
+    if (error != null) {
+      _notify(error);
+      return;
+    }
     _moveCamera(zone.point, zoom: 18.2);
     _notify('Check-in di ${zone.name}');
   }
@@ -243,17 +259,22 @@ class _MapViewState extends State<MapView> {
   }
 
   void _toggleNavigation() {
+    final target = _targetZone;
+    if (target == null) {
+      _notify('Daftar zona belum termuat.');
+      return;
+    }
     setState(() => _navigating = !_navigating);
     if (_navigating) {
-      _moveCamera(_targetZone.point, zoom: 18.0);
-      _notify('Menampilkan rute ke ${_targetZone.name}');
+      _moveCamera(target.point, zoom: 18.0);
+      _notify('Menampilkan rute ke ${target.name}');
     } else {
       _notify('Navigasi rute dihentikan.');
     }
   }
 
   void _focusPerson(MapPerson person) {
-    final zone = MapDummy.zoneByName(person.zone);
+    final zone = _location.zoneByName(person.zone);
     if (zone == null) return;
     _moveCamera(zone.point, zoom: 18.4);
     _notify('${person.name} · ${person.zone}');
@@ -322,6 +343,16 @@ class _MapViewState extends State<MapView> {
                           _buildSearchBar(),
                           const SizedBox(height: 14),
                           _buildPrivacyCard(),
+                          if (_location.errorMessage != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              _location.errorMessage!,
+                              style: const TextStyle(
+                                color: AppColors.danger,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 14),
                           _buildFloorTabs(),
                           const SizedBox(height: 12),
@@ -342,7 +373,7 @@ class _MapViewState extends State<MapView> {
                             onFocusLibrary: _focusLibrary,
                           ),
                           const SizedBox(height: 16),
-                          _buildZoneCard(),
+                          if (_floor != null) _buildZoneCard(_floor!),
                           const SizedBox(height: 22),
                           _buildPeopleSection(people),
                           const BottomPadding(minimum: 20),
@@ -381,7 +412,7 @@ class _MapViewState extends State<MapView> {
                     const Text(
                       'Berbagi Lokasi',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: _textPrimary,
                         fontSize: 14.5,
                         fontWeight: FontWeight.bold,
                       ),
@@ -392,7 +423,12 @@ class _MapViewState extends State<MapView> {
                           ? 'Mati. Posisimu tidak terlihat.'
                           : _location.isOutsideRadius
                               ? 'Di luar radius 50m. Posisimu disembunyikan dari peta.'
-                              : 'Aktif di ${_location.myZone!.name}',
+                              : _location.myZone != null
+                                  ? 'Aktif di ${_location.myZone!.name}'
+                                  : _location.gpsState ==
+                                          GpsTrackingState.unavailable
+                                      ? 'GPS tidak tersedia. Posisimu tidak dibagikan.'
+                                      : 'Mencari posisimu...',
                       style: const TextStyle(color: _textGrey, fontSize: 12),
                     ),
                   ],
@@ -470,16 +506,16 @@ class _MapViewState extends State<MapView> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? _cyan.withValues(alpha: 0.15) : Colors.transparent,
+          color: selected ? AppColors.subtle : AppColors.card,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? _cyan.withValues(alpha: 0.6) : _cardBorder,
+            color: selected ? _cyan : _cardBorder,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.white : _textGrey,
+            color: selected ? _cyan : _textGrey,
             fontSize: 13,
             fontWeight: selected ? FontWeight.bold : FontWeight.w500,
           ),
@@ -509,8 +545,10 @@ class _MapViewState extends State<MapView> {
             child: Image.asset(
               'assets/images/profile_avatar.jpg',
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) =>
-                  const Icon(Icons.person, color: Colors.white, size: 26),
+              errorBuilder: (_, _, _) => const ColoredBox(
+                color: AppColors.subtle,
+                child: Icon(Icons.person, color: _cyan, size: 26),
+              ),
             ),
           ),
         ),
@@ -524,7 +562,7 @@ class _MapViewState extends State<MapView> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 0.2,
@@ -542,13 +580,15 @@ class _MapViewState extends State<MapView> {
         ),
         ListenableBuilder(
           listenable: Listenable.merge([
-            FriendDummy.changes,
+            MemberLibrary.instance,
             NotificationsView.readIds,
           ]),
           builder: (context, _) {
             final hasUnread = catalogVm != null
                 ? NotificationsView.unreadCount(catalogVm) > 0
-                : FriendDummy.requests.isNotEmpty;
+                : MemberLibrary.instance.offline
+                ? MemberLibrary.instance.requests.isNotEmpty
+                : MemberLibrary.instance.unreadNotificationCount > 0;
             return Stack(
               clipBehavior: Clip.none,
               children: [
@@ -571,7 +611,7 @@ class _MapViewState extends State<MapView> {
                       width: 8,
                       height: 8,
                       decoration: const BoxDecoration(
-                        color: Color(0xFFFF3B30),
+                        color: AppColors.danger,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -588,7 +628,7 @@ class _MapViewState extends State<MapView> {
     return Row(
       children: [
         IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
+          icon: const Icon(Icons.arrow_back, color: _textPrimary, size: 22),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
           onPressed: () {
@@ -605,7 +645,7 @@ class _MapViewState extends State<MapView> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 15.5,
                   fontWeight: FontWeight.w700,
                 ),
@@ -625,7 +665,7 @@ class _MapViewState extends State<MapView> {
             _mapStyle == LiveMapStyle.standard
                 ? Icons.layers_outlined
                 : Icons.layers_rounded,
-            color: _mapStyle == LiveMapStyle.dark ? _cyan : Colors.white,
+            color: _mapStyle == LiveMapStyle.dark ? _cyan : _textPrimary,
             size: 22,
           ),
           padding: EdgeInsets.zero,
@@ -636,7 +676,7 @@ class _MapViewState extends State<MapView> {
           tooltip: 'Lokasi saya',
           icon: const Icon(
             Icons.my_location_outlined,
-            color: Colors.white,
+            color: _textPrimary,
             size: 22,
           ),
           padding: EdgeInsets.zero,
@@ -652,12 +692,13 @@ class _MapViewState extends State<MapView> {
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _cardBg,
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _cardBorder),
       ),
       child: Row(
         children: [
-          const Icon(Icons.search, color: Color(0xFF94A3B8), size: 22),
+          const Icon(Icons.search, color: AppColors.textMuted, size: 22),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
@@ -666,11 +707,11 @@ class _MapViewState extends State<MapView> {
               keyboardType: TextInputType.text,
               textInputAction: TextInputAction.search,
               autocorrect: false,
-              style: const TextStyle(color: Color(0xFF0B132B), fontSize: 14),
+              style: const TextStyle(color: _textPrimary, fontSize: 14),
               cursorColor: _cyan,
               decoration: const InputDecoration(
                 hintText: 'Cari zona, rak buku, atau teman...',
-                hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
+                hintStyle: TextStyle(color: AppColors.textMuted, fontSize: 14),
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
@@ -689,7 +730,7 @@ class _MapViewState extends State<MapView> {
               },
               child: const Padding(
                 padding: EdgeInsets.all(4),
-                child: Icon(Icons.close, color: Color(0xFF94A3B8), size: 20),
+                child: Icon(Icons.close, color: AppColors.textMuted, size: 20),
               ),
             ),
         ],
@@ -703,9 +744,9 @@ class _MapViewState extends State<MapView> {
       physics: const BouncingScrollPhysics(),
       child: Row(
         children: [
-          for (int i = 0; i < MapDummy.floors.length; i++) ...[
+          for (int i = 0; i < _location.floors.length; i++) ...[
             _buildFloorChip(i),
-            if (i != MapDummy.floors.length - 1) const SizedBox(width: 8),
+            if (i != _location.floors.length - 1) const SizedBox(width: 8),
           ],
         ],
       ),
@@ -718,21 +759,21 @@ class _MapViewState extends State<MapView> {
     return InkWell(
       onTap: () {
         setState(() => _floorIndex = index);
-        final zone = MapDummy.zoneByName(MapDummy.floors[index].zoneName);
+        final zone = _location.zoneByName(_location.floors[index].zoneName);
         if (zone != null) _moveCamera(zone.point, zoom: 18.0);
       },
       borderRadius: BorderRadius.circular(20),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? _cyan.withValues(alpha: 0.15) : Colors.transparent,
+          color: selected ? _cyan : _cardBg,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? _cyan.withValues(alpha: 0.6) : _cardBorder,
+            color: selected ? _cyan : _cardBorder,
           ),
         ),
         child: Text(
-          MapDummy.floors[index].tabLabel,
+          _location.floors[index].tabLabel,
           style: TextStyle(
             color: selected ? Colors.white : _textGrey,
             fontSize: 13,
@@ -743,9 +784,7 @@ class _MapViewState extends State<MapView> {
     );
   }
 
-  Widget _buildZoneCard() {
-    final floor = _floor;
-
+  Widget _buildZoneCard(MapFloor floor) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -773,7 +812,7 @@ class _MapViewState extends State<MapView> {
                 Text(
                   floor.zoneName,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: _textPrimary,
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
                   ),
@@ -816,13 +855,13 @@ class _MapViewState extends State<MapView> {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1E2D4A),
+                  color: AppColors.subtle,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   floor.floorLabel,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: _cyan,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
@@ -853,13 +892,13 @@ class _MapViewState extends State<MapView> {
       children: [
         Row(
           children: [
-            const Icon(Icons.people_outline, color: Colors.white, size: 20),
+            const Icon(Icons.people_outline, color: _textPrimary, size: 20),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 '$title di Perpustakaan (${people.length})',
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
                 ),
@@ -922,7 +961,11 @@ class _MapViewState extends State<MapView> {
                 person.shortName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 12),
+                style: const TextStyle(
+                  color: _textPrimary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               Text(
                 person.shortZone,
@@ -942,8 +985,8 @@ class _MapViewState extends State<MapView> {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       decoration: const BoxDecoration(
-        color: _bg,
-        border: Border(top: BorderSide(color: _cardBorder, width: 0.8)),
+        color: _cardBg,
+        border: Border(top: BorderSide(color: _cardBorder, width: 1)),
       ),
       child: Row(
         children: [
@@ -953,10 +996,8 @@ class _MapViewState extends State<MapView> {
               child: ElevatedButton.icon(
                 onPressed: _toggleNavigation,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _navigating ? const Color(0xFF1E2D4A) : _cyan,
-                  foregroundColor: _navigating
-                      ? Colors.white
-                      : const Color(0xFF0B132B),
+                  backgroundColor: _navigating ? AppColors.danger : _cyan,
+                  foregroundColor: Colors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -993,7 +1034,7 @@ class _MapViewState extends State<MapView> {
               ),
               child: const Icon(
                 Icons.pin_drop_outlined,
-                color: Colors.white,
+                color: _cyan,
                 size: 22,
               ),
             ),

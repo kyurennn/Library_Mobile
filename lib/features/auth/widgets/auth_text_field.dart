@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 
-// Palet warna halaman autentikasi (sama dengan halaman Home/Katalog)
+// Palet warna halaman autentikasi (Soft Daylight Academic)
 class AuthPalette {
   AuthPalette._();
 
-  static const Color bg = Color(0xFF0B132B);
-  static const Color card = Color(0xFF131D33);
-  static const Color border = Color(0xFF1E2D4A);
-  static const Color cyan = Color(0xFF00A8E8);
-  static const Color grey = Color(0xFF8E9BAE);
-  static const Color subGrey = Color(0xFF64748B);
-  static const Color red = Color(0xFFF87171);
+  static const Color bg = AppColors.bg;
+  static const Color card = AppColors.card;
+  static const Color border = AppColors.border;
+  static const Color cyan = AppColors.primary;
+  static const Color accent = AppColors.accent;
+  static const Color text = AppColors.textPrimary;
+  static const Color grey = AppColors.textSecondary;
+  static const Color subGrey = AppColors.textMuted;
+  static const Color red = AppColors.danger;
 }
 
-// Kolom isian bergaya gelap dengan label di atas, dipakai Login, Register, dan Edit Profil
+// Kolom isian dengan label di atas, dipakai di Login, Register, dan Edit Profil
 class AuthTextField extends StatelessWidget {
   final TextEditingController controller;
   final String label;
@@ -59,7 +62,7 @@ class AuthTextField extends StatelessWidget {
         Text(
           label,
           style: const TextStyle(
-            color: Colors.white,
+            color: AuthPalette.text,
             fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
@@ -75,7 +78,7 @@ class AuthTextField extends StatelessWidget {
           onFieldSubmitted: onSubmitted,
           autofillHints: autofillHints,
           cursorColor: AuthPalette.cyan,
-          style: const TextStyle(color: Colors.white, fontSize: 14.5),
+          style: const TextStyle(color: AuthPalette.text, fontSize: 14.5),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: const TextStyle(color: AuthPalette.subGrey, fontSize: 14),

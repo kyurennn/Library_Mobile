@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
 import 'package:library_mobile/features/user/map/widgets/friend_avatar.dart';
@@ -48,10 +49,12 @@ class CampusMap extends StatefulWidget {
 
 class _CampusMapState extends State<CampusMap>
     with SingleTickerProviderStateMixin {
-  static const Color _cyan = Color(0xFF00A8E8);
-  static const Color _green = Color(0xFF10B981);
-  static const Color _chipBg = Color(0xE60B132B);
-  static const Color _border = Color(0xFF1E2D4A);
+  static const Color _cyan = AppColors.primary;
+  static const Color _accent = AppColors.accent;
+  static const Color _green = AppColors.success;
+  static const Color _chipBg = Color(0xF5FFFFFF);
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _border = AppColors.border;
   static const double _height = 360;
 
   late final AnimationController _pulse;
@@ -98,7 +101,7 @@ class _CampusMapState extends State<CampusMap>
     return Container(
       height: _height,
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0E1726) : const Color(0xFFE8EEF5),
+        color: isDark ? const Color(0xFF1E293B) : AppColors.subtle,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: _border),
       ),
@@ -131,8 +134,8 @@ class _CampusMapState extends State<CampusMap>
                       point: MapDummy.libraryCenter,
                       radius: MapDummy.libraryRadiusMeters,
                       useRadiusInMeter: true,
-                      color: _cyan.withValues(alpha: isDark ? 0.12 : 0.10),
-                      borderColor: _cyan.withValues(alpha: 0.7),
+                      color: _accent.withValues(alpha: isDark ? 0.14 : 0.12),
+                      borderColor: _accent.withValues(alpha: 0.75),
                       borderStrokeWidth: 2,
                     ),
                   ],
@@ -179,6 +182,13 @@ class _CampusMapState extends State<CampusMap>
                     color: _chipBg,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: _border),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: AppColors.shadow,
+                        blurRadius: 8,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
@@ -195,7 +205,7 @@ class _CampusMapState extends State<CampusMap>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.white,
+                            color: _textPrimary,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                           ),
@@ -223,10 +233,17 @@ class _CampusMapState extends State<CampusMap>
                     color: _chipBg,
                     shape: BoxShape.circle,
                     border: Border.all(color: _border),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: AppColors.shadow,
+                        blurRadius: 8,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
                   ),
                   child: const Icon(
                     Icons.explore_outlined,
-                    color: Colors.white,
+                    color: _cyan,
                     size: 18,
                   ),
                 ),
@@ -253,12 +270,12 @@ class _CampusMapState extends State<CampusMap>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: const Color(0xFF0F172A),
+              color: _cyan,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: _cyan, width: 1.2),
+              border: Border.all(color: Colors.white, width: 1.4),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.3),
+                  color: AppColors.textPrimary.withValues(alpha: 0.22),
                   blurRadius: 6,
                 ),
               ],
@@ -266,7 +283,7 @@ class _CampusMapState extends State<CampusMap>
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.apartment_rounded, color: _cyan, size: 12),
+                Icon(Icons.apartment_rounded, color: Colors.white, size: 12),
                 SizedBox(width: 4),
                 Flexible(
                   child: Text(
@@ -322,15 +339,16 @@ class _CampusMapState extends State<CampusMap>
     final markers = <Marker>[];
 
     for (final person in widget.people) {
-      final zone = MapDummy.zoneByName(person.zone);
-      if (zone == null || !MapDummy.isWithinLibraryRadius(zone.point)) continue;
-      final index = used.update(zone.name, (v) => v + 1, ifAbsent: () => 1) - 1;
+      final dummyZone = MapDummy.zoneByName(person.zone);
+      final latitude = person.latitude ?? dummyZone?.latitude;
+      final longitude = person.longitude ?? dummyZone?.longitude;
+      if (latitude == null || longitude == null) continue;
+      if (!MapDummy.isWithinLibraryRadius(LatLng(latitude, longitude))) continue;
+      final index =
+          used.update(person.zone, (v) => v + 1, ifAbsent: () => 1) - 1;
       final lngOffset = index * 0.00010 * (index.isEven ? 1 : -1);
       final latOffset = (index ~/ 2) * 0.00007;
-      final point = LatLng(
-        zone.latitude + latOffset,
-        zone.longitude + lngOffset,
-      );
+      final point = LatLng(latitude + latOffset, longitude + lngOffset);
 
       markers.add(
         Marker(
@@ -371,15 +389,22 @@ class _CampusMapState extends State<CampusMap>
                         ? _cyan.withValues(alpha: 0.65)
                         : _border,
                   ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: AppColors.shadow,
+                      blurRadius: 6,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
                 ),
                 child: Text(
                   person.shortName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: _textPrimary,
                     fontSize: 10,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -469,6 +494,13 @@ class _CampusMapState extends State<CampusMap>
         color: _chipBg,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: _border),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadow,
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -490,7 +522,7 @@ class _CampusMapState extends State<CampusMap>
         child: SizedBox(
           width: 36,
           height: 34,
-          child: Icon(icon, color: Colors.white, size: 18),
+          child: Icon(icon, color: _textPrimary, size: 18),
         ),
       ),
     );
@@ -498,7 +530,7 @@ class _CampusMapState extends State<CampusMap>
 
   Widget _buildStatusChip() {
     final active = widget.userPoint != null;
-    final dotColor = active ? _green : const Color(0xFF8E9BAE);
+    final dotColor = active ? _green : AppColors.textMuted;
 
     return Align(
       alignment: Alignment.bottomLeft,
@@ -508,6 +540,13 @@ class _CampusMapState extends State<CampusMap>
           color: _chipBg,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: _border),
+          boxShadow: const [
+            BoxShadow(
+              color: AppColors.shadow,
+              blurRadius: 8,
+              offset: Offset(0, 2),
+            ),
+          ],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -524,9 +563,9 @@ class _CampusMapState extends State<CampusMap>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 11,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),

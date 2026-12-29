@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
@@ -10,20 +11,29 @@ Future<void> confirmExtendLoan(BuildContext context, BorrowingItem item) async {
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      backgroundColor: const Color(0xFF1E293B),
+      backgroundColor: AppColors.card,
       title: Text(
-        vm.isUsingFallback ? 'Simulasi perpanjangan offline' : 'Perpanjang Peminjaman',
-        style: const TextStyle(color: Colors.white, fontSize: 18),
+        vm.isUsingFallback
+            ? 'Simulasi perpanjangan offline'
+            : 'Perpanjang Peminjaman',
+        style: const TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 18,
+          fontWeight: FontWeight.bold,
+        ),
       ),
       content: Text(
         'Perpanjang "${item.title}" selama ${BorrowingItem.extendDays} hari?\n\n'
         'Batas kembali baru: ${AppFormatters.formatDate(item.extendedDueDate)}',
-        style: const TextStyle(color: Colors.white70, height: 1.4),
+        style: const TextStyle(color: AppColors.textSecondary, height: 1.4),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),
-          child: const Text('Batal', style: TextStyle(color: Colors.white70)),
+          child: const Text(
+            'Batal',
+            style: TextStyle(color: AppColors.textSecondary),
+          ),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(dialogContext, true),

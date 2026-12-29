@@ -78,6 +78,8 @@ class BorrowingItem {
           : DateTime.parse(loan.returnedAt!),
       serverFine: loan.isActive ? loan.fineEstimate : loan.fineAmount,
       serverLateDays: loan.lateDays,
+      finePaidDate: loan.finePaidAt,
+      finePaymentMethod: loan.finePaymentMethod?.label,
     );
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
@@ -14,9 +15,12 @@ class EditProfileView extends StatefulWidget {
 }
 
 class _EditProfileViewState extends State<EditProfileView> {
-  static const _bg = Color(0xFF0F172A);
-  static const _card = Color(0xFF1E293B);
-  static const _accent = Colors.blueAccent;
+  static const _bg = AppColors.bg;
+  static const _card = AppColors.card;
+  static const _border = AppColors.border;
+  static const _accent = AppColors.primary;
+  static const _text = AppColors.textPrimary;
+  static const _muted = AppColors.textSecondary;
   static final RegExp _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
   final _profileKey = GlobalKey<FormState>();
@@ -56,7 +60,7 @@ class _EditProfileViewState extends State<EditProfileView> {
       ..showSnackBar(
         SnackBar(
           content: Text(message),
-          backgroundColor: error ? Colors.redAccent : Colors.green.shade600,
+          backgroundColor: error ? AppColors.danger : AppColors.success,
         ),
       );
   }
@@ -116,14 +120,14 @@ class _EditProfileViewState extends State<EditProfileView> {
         );
     return InputDecoration(
       labelText: label,
-      labelStyle: const TextStyle(color: Colors.grey),
-      prefixIcon: Icon(icon, color: Colors.grey, size: 20),
+      labelStyle: const TextStyle(color: _muted),
+      prefixIcon: Icon(icon, color: _muted, size: 20),
       filled: true,
       fillColor: _bg,
-      enabledBorder: border(const Color(0xFF334155)),
+      enabledBorder: border(_border),
       focusedBorder: border(_accent),
-      errorBorder: border(Colors.redAccent),
-      focusedErrorBorder: border(Colors.redAccent),
+      errorBorder: border(AppColors.danger),
+      focusedErrorBorder: border(AppColors.danger),
     );
   }
 
@@ -138,10 +142,10 @@ class _EditProfileViewState extends State<EditProfileView> {
         backgroundColor: _bg,
         elevation: 0,
         scrolledUnderElevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: const IconThemeData(color: _text),
         title: const Text(
           'Edit Profil',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style: TextStyle(color: _text, fontWeight: FontWeight.bold),
         ),
       ),
       body: editable ? _buildForm(user) : _buildLocked(),
@@ -155,7 +159,7 @@ class _EditProfileViewState extends State<EditProfileView> {
         child: Text(
           'Masuk dengan akun Anda untuk mengubah profil.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.grey, fontSize: 14),
+          style: TextStyle(color: _muted, fontSize: 14),
         ),
       ),
     );
@@ -168,6 +172,7 @@ class _EditProfileViewState extends State<EditProfileView> {
       decoration: BoxDecoration(
         color: _card,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,7 +180,7 @@ class _EditProfileViewState extends State<EditProfileView> {
           Text(
             title,
             style: const TextStyle(
-              color: Colors.white,
+              color: _text,
               fontSize: 16,
               fontWeight: FontWeight.bold,
             ),
@@ -193,12 +198,16 @@ class _EditProfileViewState extends State<EditProfileView> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
+          Text(label, style: const TextStyle(color: _muted, fontSize: 13)),
           Flexible(
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+              style: const TextStyle(
+                color: _text,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -259,7 +268,7 @@ class _EditProfileViewState extends State<EditProfileView> {
                   TextFormField(
                     controller: _nameController,
                     enabled: !_savingProfile,
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(color: _text),
                     textInputAction: TextInputAction.next,
                     decoration: _decoration('Nama lengkap', Icons.badge_outlined),
                     validator: (v) => (v == null || v.trim().length < 2)
@@ -271,7 +280,7 @@ class _EditProfileViewState extends State<EditProfileView> {
                     controller: _emailController,
                     enabled: !_savingProfile,
                     keyboardType: TextInputType.emailAddress,
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(color: _text),
                     decoration: _decoration('Email', Icons.mail_outline_rounded),
                     validator: (v) => !_emailPattern.hasMatch(v?.trim() ?? '')
                         ? 'Format email tidak valid'
@@ -294,7 +303,7 @@ class _EditProfileViewState extends State<EditProfileView> {
                     controller: _currentController,
                     enabled: !_savingPassword,
                     obscureText: _obscure,
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(color: _text),
                     textInputAction: TextInputAction.next,
                     decoration: _decoration(
                       'Password saat ini',
@@ -305,7 +314,7 @@ class _EditProfileViewState extends State<EditProfileView> {
                           _obscure
                               ? Icons.visibility_off_outlined
                               : Icons.visibility_outlined,
-                          color: Colors.grey,
+                          color: _muted,
                           size: 20,
                         ),
                         onPressed: () => setState(() => _obscure = !_obscure),
@@ -320,7 +329,7 @@ class _EditProfileViewState extends State<EditProfileView> {
                     controller: _newController,
                     enabled: !_savingPassword,
                     obscureText: _obscure,
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(color: _text),
                     textInputAction: TextInputAction.next,
                     decoration: _decoration('Password baru', Icons.lock_reset_rounded),
                     validator: (v) => (v == null || v.length < 6)
@@ -332,7 +341,7 @@ class _EditProfileViewState extends State<EditProfileView> {
                     controller: _confirmController,
                     enabled: !_savingPassword,
                     obscureText: _obscure,
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(color: _text),
                     decoration: _decoration(
                       'Konfirmasi password baru',
                       Icons.lock_reset_rounded,

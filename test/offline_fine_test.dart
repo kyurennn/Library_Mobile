@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
+import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
@@ -12,6 +14,17 @@ import 'package:provider/provider.dart';
 class _Repository extends BookRepository {
   bool online = false;
   int memberId = 4;
+  final payments = <(int, int), FinePaymentMethod>{};
+  int? rejectedId;
+
+  @override
+  Future<LoanModel> payFine(int id, FinePaymentMethod method) async {
+    if (id == rejectedId) {
+      throw const ApiException('Pelunasan ditolak.', statusCode: 409);
+    }
+    payments[(memberId, id)] = method;
+    return _loan(id);
+  }
 
   LoanModel _loan(int id) => LoanModel(
     id: id,
@@ -24,6 +37,10 @@ class _Repository extends BookRepository {
     status: 'RETURNED',
     lateDays: 2,
     fineAmount: 2000,
+    finePaymentMethod: payments[(memberId, id)],
+    finePaidAt: payments.containsKey((memberId, id))
+        ? DateTime(2026, 1, 11)
+        : null,
     fineEstimate: 0,
   );
 
@@ -46,30 +63,45 @@ void main() {
     vm = CatalogViewModel(repository: repo);
     await vm.refresh();
   });
-  tearDown(() => vm.dispose());
+  tearDown(() {
+    AuthSession.instance.clear();
+    vm.dispose();
+  });
+
+  void offline() {
+    AuthSession.instance.startOffline();
+    vm.enterOfflineMode();
+  }
 
   Widget app(Widget page) => ChangeNotifierProvider.value(
     value: vm,
     child: MaterialApp(home: page),
   );
 
-  testWidgets('Mode offline dapat dibuka dari Beranda setelah koneksi gagal', (
-    tester,
-  ) async {
+  testWidgets('Koneksi gagal tidak mengaktifkan data contoh', (tester) async {
     await tester.pumpWidget(app(const HomeView()));
-    await tester.tap(find.text('Gunakan mode offline'));
     await tester.pumpAndSettle();
-    expect(vm.isUsingFallback, isTrue);
-    expect(find.text('Coba kembali online'), findsOneWidget);
-    repo.online = true;
-    await tester.tap(find.text('Coba kembali online'));
-    await tester.pumpAndSettle();
+    expect(find.text('Gunakan mode offline'), findsNothing);
+    vm.enterOfflineMode();
     expect(vm.isUsingFallback, isFalse);
-    expect(vm.activeLoanCount, 0);
+    expect(vm.borrowings, isEmpty);
+    expect(vm.errorMessage, isNotNull);
+  });
+
+  test('Pelunasan sebagian tetap tersimpan bila tagihan kedua gagal', () async {
+    repo.online = true;
+    repo.rejectedId = 2;
+    await vm.refresh();
+    final result = await vm.payFines(vm.borrowings, FinePaymentMethod.va);
+    expect(result.success, isFalse);
+    expect(result.message, contains('1 dari 2'));
+    expect(vm.outstandingFine, 2000);
+    expect(vm.borrowings.last.finePaidDate, isNull);
+    expect(vm.borrowings.first.fineStatus, FineStatus.paid);
   });
 
   test('Katalog offline mendukung cari, pinjam, perpanjang dan kembali secara lokal', () async {
-    vm.useOfflineLibrary();
+    offline();
     expect(vm.categoryLabels, contains('Self Help'));
     vm.setSearchQuery('atomic');
     final book = vm.filteredBooks.single;
@@ -99,9 +131,15 @@ void main() {
     final running = vm.borrowings.firstWhere(
       (i) => i.fineStatus == FineStatus.running,
     );
-    expect(vm.simulateFinePayment([running], 'QRIS'), isFalse);
-    expect(vm.simulateFinePayment(unpaid, 'QRIS'), isTrue);
-    expect(vm.outstandingFine, running.fine);
+    final unpaidTotal = vm.outstandingFine;
+    expect(
+      (await vm.payFines(unpaid, FinePaymentMethod.qris)).success,
+      isFalse,
+    );
+    expect(vm.outstandingFine, unpaidTotal);
+    expect(repo.payments, isEmpty);
+    AuthSession.instance.clear();
+    vm.reset();
     repo.online = true;
     await vm.refresh();
     expect(vm.isUsingFallback, isFalse);
@@ -114,7 +152,7 @@ void main() {
   testWidgets(
     'Konfirmasi peminjaman dari detail offline hanya mengubah stok contoh',
     (tester) async {
-      vm.useOfflineLibrary();
+      offline();
       final book = vm.books.firstWhere((book) => book.title == 'Bumi Manusia');
       await tester.pumpWidget(app(DetailView(bookModel: book)));
       await tester.pumpAndSettle();
@@ -134,28 +172,17 @@ void main() {
     },
   );
 
-  testWidgets('Membatalkan simulasi tidak melunasi denda contoh', (
-    tester,
-  ) async {
-    vm.useOfflineLibrary();
-    final original = vm.outstandingFine;
-    await tester.binding.setSurfaceSize(const Size(360, 740));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+  testWidgets('Mode offline tidak menawarkan pelunasan', (tester) async {
+    offline();
     await tester.pumpWidget(app(const FinePage()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bayar Sekarang'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Virtual Account'));
-    await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Bayar Sekarang'), findsOneWidget);
-    expect(vm.outstandingFine, original);
+    expect(find.text('Bayar Sekarang'), findsNothing);
+    expect(repo.payments, isEmpty);
   });
 
   for (final method in ['QRIS', 'Virtual Account', 'Bayar di Loket']) {
     testWidgets(
-      'Simulasi $method masuk ke Riwayat dan tidak mengubah denda server',
+      'Pembayaran $method mengambil riwayat dari server setelah muat ulang',
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(390, 844));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -175,10 +202,11 @@ void main() {
         await tester.tap(find.text(method));
         await tester.pumpAndSettle();
         await tester.tap(
-          find.text(single ? 'Bayar Rp 2.000' : 'Bayar Rp 4.000'),
+          find.text(
+            single ? 'Catat pelunasan Rp 2.000' : 'Catat pelunasan Rp 4.000',
+          ),
         );
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 1300));
         await tester.pumpAndSettle();
         expect(vm.outstandingFine, single ? 2000 : 0);
         expect(vm.myLoans.first.fineAmount, 2000);

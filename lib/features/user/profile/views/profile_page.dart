@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/features/user/profile/widgets/member_card_tile.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
+import 'package:library_mobile/core/widgets/member_avatar.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
-import 'package:library_mobile/data/dummy/friend_dummy.dart';
+import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/data/services/auth_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/user/notifications/views/notifications_view.dart';
@@ -22,10 +24,25 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
+  final _library = MemberLibrary.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    _library.loadInfo();
+    _library.loadFriends();
+    _library.loadNotifications();
+    if (!_library.savedLoaded) _library.loadSaved();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<CatalogViewModel>().ensureLoaded();
+    });
+  }
+
   // Buka halaman lalu refresh ringkasan saat kembali (data bisa berubah)
   void _open(Widget page) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => page))
-        .then((_) => setState(() {}));
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page)).then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   Future<void> _confirmLogout() async {
@@ -43,7 +60,7 @@ class _ProfilePageState extends State<ProfilePage> {
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text(
               'Keluar',
-              style: TextStyle(color: Colors.redAccent),
+              style: TextStyle(color: AppColors.danger),
             ),
           ),
         ],
@@ -53,21 +70,26 @@ class _ProfilePageState extends State<ProfilePage> {
 
     AuthService().logout();
     context.read<CatalogViewModel>().reset();
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      AppRoutes.login,
-      (route) => false,
-    );
+    Navigator.of(context)
+        .pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
   }
 
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<CatalogViewModel>();
+    return ListenableBuilder(
+      listenable: _library,
+      builder: (context, _) => _body(vm),
+    );
+  }
+
+  Widget _body(CatalogViewModel vm) {
+    final info = _library.info;
     final activeCount = vm.activeLoanCount;
     final outstandingFine = vm.outstandingFine;
-    final hasSimulation = vm.borrowings.any((item) => item.finePaidDate != null);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A), // Warna latar belakang gelap
+      backgroundColor: AppColors.bg,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16.0),
@@ -77,12 +99,7 @@ class _ProfilePageState extends State<ProfilePage> {
               // Bagian Header: Foto, Sapaan, & Ikon Notifikasi
               Row(
                 children: [
-                  const CircleAvatar(
-                    radius: 24,
-                    backgroundImage: AssetImage(
-                      'assets/images/profile_avatar.jpg',
-                    ),
-                  ),
+                  const SizedBox.square(dimension: 48, child: MemberAvatar()),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -91,7 +108,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         Text(
                           'Hi, ${MemberCard.firstName}!',
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: AppColors.textPrimary,
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
                           ),
@@ -99,7 +116,10 @@ class _ProfilePageState extends State<ProfilePage> {
                         const SizedBox(height: 2),
                         Text(
                           MemberCard.headerLabel,
-                          style: const TextStyle(color: Colors.grey, fontSize: 12),
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ),
@@ -107,15 +127,12 @@ class _ProfilePageState extends State<ProfilePage> {
                   IconButton(
                     icon: const Icon(
                       Icons.edit_outlined,
-                      color: Colors.blueAccent,
+                      color: AppColors.primary,
                     ),
                     onPressed: () => _open(const EditProfileView()),
                   ),
                   ListenableBuilder(
-                    listenable: Listenable.merge([
-                      FriendDummy.changes,
-                      NotificationsView.readIds,
-                    ]),
+                    listenable: NotificationsView.readIds,
                     builder: (context, _) {
                       final hasUnread = NotificationsView.unreadCount(vm) > 0;
                       return Stack(
@@ -125,7 +142,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             tooltip: 'Notifikasi',
                             icon: const Icon(
                               Icons.notifications_outlined,
-                              color: Colors.blueAccent,
+                              color: AppColors.primary,
                             ),
                             onPressed: () => Navigator.pushNamed(
                               context,
@@ -140,7 +157,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                 width: 8,
                                 height: 8,
                                 decoration: const BoxDecoration(
-                                  color: Color(0xFFFF3B30),
+                                  color: AppColors.danger,
                                   shape: BoxShape.circle,
                                 ),
                               ),
@@ -156,12 +173,15 @@ class _ProfilePageState extends State<ProfilePage> {
               const SizedBox(height: 24),
 
               if (vm.isUsingFallback)
-                const Text(CatalogViewModel.offlineMessage, style: TextStyle(color: Colors.amber)),
+                const Text(
+                  CatalogViewModel.offlineMessage,
+                  style: TextStyle(color: AppColors.warning),
+                ),
               // Peminjaman Section
               const Text(
                 'Peminjaman',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: AppColors.textPrimary,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
@@ -170,25 +190,24 @@ class _ProfilePageState extends State<ProfilePage> {
               _buildMenuCard(
                 icon: Icons.menu_book,
                 title: 'Daftar Peminjaman',
-                subtitle: 'Daftar peminjaman buku yang...',
+                subtitle: 'Pinjaman aktif dan pengembalian',
                 trailingInfo: vm.hasLoaded ? '$activeCount Aktif' : '-',
-                trailingColor: Colors.blue,
+                trailingColor: AppColors.primary,
                 onTap: () => _open(const BorrowingListPage()),
               ),
               const SizedBox(height: 8),
               _buildMenuCard(
                 icon: Icons.account_balance_wallet_outlined,
                 title: 'Denda',
-                subtitle: hasSimulation
-                    ? 'Termasuk simulasi pembayaran'
-                    : 'Denda yang sudah dan harus...',
+                subtitle: 'Tagihan dan riwayat pembayaran',
                 trailingInfo: !vm.hasLoaded
                     ? '-'
                     : outstandingFine == 0
                     ? 'Rp 0 (Lunas)'
                     : AppFormatters.formatCurrency(outstandingFine),
-                trailingColor:
-                    outstandingFine == 0 ? Colors.green : Colors.redAccent,
+                trailingColor: outstandingFine == 0
+                    ? AppColors.success
+                    : AppColors.danger,
                 onTap: () => _open(const FinePage()),
               ),
               const SizedBox(height: 24),
@@ -197,7 +216,7 @@ class _ProfilePageState extends State<ProfilePage> {
               const Text(
                 'Koleksi & Aktivitas',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: AppColors.textPrimary,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
@@ -209,7 +228,9 @@ class _ProfilePageState extends State<ProfilePage> {
                     child: _buildSmallCard(
                       icon: Icons.history,
                       title: 'Riwayat Baca',
-                      subtitle: '14 judul selesai',
+                      subtitle: vm.hasLoaded
+                          ? '${vm.finishedTitleCount} judul selesai'
+                          : 'Belum dimuat',
                       onTap: () {
                         Navigator.push(
                           context,
@@ -225,7 +246,10 @@ class _ProfilePageState extends State<ProfilePage> {
                     child: _buildSmallCard(
                       icon: Icons.bookmark_outline,
                       title: 'Buku Tersimpan',
-                      subtitle: '8 daftar bacaan',
+                      subtitle:
+                          _library.savedLoaded && _library.savedError == null
+                          ? '${_library.saved.length} buku tersimpan'
+                          : 'Belum dimuat',
                       onTap: () {
                         Navigator.pushNamed(context, AppRoutes.saved);
                       },
@@ -234,22 +258,19 @@ class _ProfilePageState extends State<ProfilePage> {
                 ],
               ),
               const SizedBox(height: 12),
-              ValueListenableBuilder<int>(
-                valueListenable: FriendDummy.changes,
-                builder: (context, _, _) {
-                  final friendCount = FriendDummy.friends.length;
-                  final requestCount = FriendDummy.requests.length;
-                  return _buildMenuCard(
-                    icon: Icons.people_outline,
-                    title: 'Teman',
-                    subtitle: requestCount > 0
-                        ? '$requestCount permintaan pertemanan menunggu'
-                        : 'Daftar teman, permintaan, dan tambah teman',
-                    trailingInfo: '$friendCount Teman',
-                    trailingColor: Colors.blue,
-                    onTap: () => Navigator.pushNamed(context, AppRoutes.friends),
-                  );
-                },
+              _buildMenuCard(
+                icon: Icons.people_outline,
+                title: 'Teman',
+                subtitle:
+                    _library.friendsError ??
+                    (_library.requests.isNotEmpty
+                        ? '${_library.requests.length} permintaan pertemanan menunggu'
+                        : 'Daftar teman, permintaan, dan tambah teman'),
+                trailingInfo: _library.friendsLoaded
+                    ? '${_library.friends.length} Teman'
+                    : '—',
+                trailingColor: AppColors.primary,
+                onTap: () => Navigator.pushNamed(context, AppRoutes.friends),
               ),
               const SizedBox(height: 24),
 
@@ -257,7 +278,7 @@ class _ProfilePageState extends State<ProfilePage> {
               const Text(
                 'Kontak Kami',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: AppColors.textPrimary,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
@@ -265,32 +286,40 @@ class _ProfilePageState extends State<ProfilePage> {
               const SizedBox(height: 16),
 
               // Lokasi Perpustakaan
-              _buildLocationItem(
-                name: 'Open Library Telkom University',
-                address:
-                    'Gedung Manterawu Lt. 5, Jl. Telekomunikasi No. 1, Bandung 40257',
-                code: '3204122D00000002',
-                category: 'Perpustakaan Pusat',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const LibraryLocationDetailView(),
-                    ),
-                  );
-                },
-              ),
+              if (info == null)
+                _library.infoError != null
+                    ? TextButton.icon(
+                        onPressed: _library.loadInfo,
+                        icon: const Icon(Icons.refresh),
+                        label: Text('${_library.infoError} Coba lagi'),
+                      )
+                    : const Text('Memuat informasi perpustakaan…')
+              else
+                _buildLocationItem(
+                  name: info.name,
+                  address: info.shortAddress,
+                  code: info.code,
+                  category: info.category,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => LibraryLocationDetailView(info: info),
+                      ),
+                    );
+                  },
+                ),
               const SizedBox(height: 24),
 
               // Tombol Keluar
               Center(
                 child: TextButton.icon(
                   onPressed: _confirmLogout,
-                  icon: const Icon(Icons.logout, color: Colors.redAccent),
+                  icon: const Icon(Icons.logout, color: AppColors.danger),
                   label: const Text(
                     'Keluar dari Akun',
                     style: TextStyle(
-                      color: Colors.redAccent,
+                      color: AppColors.danger,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -302,7 +331,7 @@ class _ProfilePageState extends State<ProfilePage> {
               const Center(
                 child: Text(
                   'Athenaeum Digital v2.4.0 • OpenLibrary Connect',
-                  style: TextStyle(color: Colors.grey, fontSize: 10),
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 10),
                 ),
               ),
             ],
@@ -328,24 +357,35 @@ class _ProfilePageState extends State<ProfilePage> {
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
+            color: AppColors.card,
             borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.border),
           ),
           child: Row(
             children: [
-              Icon(icon, color: Colors.white70, size: 24),
-              const SizedBox(width: 16),
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppColors.subtle,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: AppColors.primary, size: 20),
+              ),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 8,
+                      runSpacing: 2,
                       children: [
                         Text(
                           title,
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: AppColors.textPrimary,
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
                           ),
@@ -363,13 +403,20 @@ class _ProfilePageState extends State<ProfilePage> {
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: const TextStyle(color: Colors.grey, fontSize: 12),
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.chevron_right, color: Colors.grey, size: 20),
+              const Icon(
+                Icons.chevron_right,
+                color: AppColors.textMuted,
+                size: 20,
+              ),
             ],
           ),
         ),
@@ -391,8 +438,9 @@ class _ProfilePageState extends State<ProfilePage> {
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
+            color: AppColors.card,
             borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -400,15 +448,27 @@ class _ProfilePageState extends State<ProfilePage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Icon(icon, color: Colors.white70, size: 22),
-                  const Icon(Icons.chevron_right, color: Colors.grey, size: 18),
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: AppColors.subtle,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Icon(icon, color: AppColors.primary, size: 19),
+                  ),
+                  const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.textMuted,
+                    size: 18,
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
               Text(
                 title,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: AppColors.textPrimary,
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
                 ),
@@ -416,7 +476,10 @@ class _ProfilePageState extends State<ProfilePage> {
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: const TextStyle(color: Colors.grey, fontSize: 11),
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 11,
+                ),
               ),
             ],
           ),
@@ -433,21 +496,30 @@ class _ProfilePageState extends State<ProfilePage> {
     VoidCallback? onTap,
   }) {
     return Material(
-      color: Colors.transparent,
+      color: AppColors.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppColors.border),
+      ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4.0, horizontal: 2.0),
+          padding: const EdgeInsets.all(14.0),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 2.0),
-                child: Icon(
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppColors.subtle,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
                   Icons.apartment,
-                  color: Colors.white70,
-                  size: 24,
+                  color: AppColors.primary,
+                  size: 20,
                 ),
               ),
               const SizedBox(width: 14),
@@ -462,7 +534,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           child: Text(
                             name,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: AppColors.textPrimary,
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
                               height: 1.25,
@@ -472,7 +544,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         const SizedBox(width: 8),
                         const Icon(
                           Icons.chevron_right,
-                          color: Colors.white70,
+                          color: AppColors.textMuted,
                           size: 20,
                         ),
                       ],
@@ -481,27 +553,28 @@ class _ProfilePageState extends State<ProfilePage> {
                     Text(
                       address,
                       style: const TextStyle(
-                        color: Colors.grey,
+                        color: AppColors.textSecondary,
                         fontSize: 12,
                         height: 1.3,
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Row(
+                    Wrap(
+                      spacing: 6,
                       children: [
                         Text(
                           code,
                           style: const TextStyle(
-                            color: Colors.grey,
+                            color: AppColors.textMuted,
                             fontSize: 11,
                           ),
                         ),
-                        const SizedBox(width: 6),
                         Text(
                           '• $category',
                           style: const TextStyle(
-                            color: Colors.white70,
+                            color: AppColors.primary,
                             fontSize: 11,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],

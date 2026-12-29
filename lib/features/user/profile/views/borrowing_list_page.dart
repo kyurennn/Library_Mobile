@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
@@ -16,15 +17,24 @@ class BorrowingListPage extends StatefulWidget {
 }
 
 class _BorrowingListPageState extends State<BorrowingListPage> {
-  // Skema warna konsisten dengan ProfilePage
-  static const Color _bg = Color(0xFF0F172A);
-  static const Color _cardBg = Color(0xFF1E293B);
-  static const Color _border = Color(0xFF334155);
-  static const Color _blue = Color(0xFF3B82F6);
-  static const Color _green = Color(0xFF10B981);
-  static const Color _red = Color(0xFFF87171);
-  static const Color _amber = Color(0xFFF59E0B);
-  static const Color _textGrey = Color(0xFF94A3B8);
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<CatalogViewModel>().refresh();
+    });
+  }
+
+  // Skema warna Soft Daylight Academic
+  static const Color _bg = AppColors.bg;
+  static const Color _cardBg = AppColors.card;
+  static const Color _border = AppColors.border;
+  static const Color _blue = AppColors.primary;
+  static const Color _green = AppColors.success;
+  static const Color _red = AppColors.danger;
+  static const Color _amber = AppColors.warning;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textGrey = AppColors.textSecondary;
 
   static const List<String> _tabs = ['Semua', 'Aktif', 'Terlambat', 'Riwayat'];
   int _selectedTab = 0;
@@ -73,7 +83,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
       appBar: AppBar(
         title: const Text(
           'Daftar Peminjaman',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+          style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w700),
         ),
         actions: [
           IconButton(
@@ -84,7 +94,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
         ],
         centerTitle: true,
         backgroundColor: _cardBg,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: const IconThemeData(color: _textPrimary),
         elevation: 0,
       ),
       body: ListView(
@@ -172,7 +182,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
           Text(
             value,
             style: const TextStyle(
-              color: Colors.white,
+              color: _textPrimary,
               fontSize: 22,
               fontWeight: FontWeight.bold,
             ),
@@ -204,7 +214,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
           Expanded(
             child: Text.rich(
               TextSpan(
-                style: const TextStyle(color: Colors.white, fontSize: 12.5),
+                style: const TextStyle(color: _textPrimary, fontSize: 12.5),
                 children: [
                   const TextSpan(text: 'Ada buku yang terlambat. Denda berjalan: '),
                   TextSpan(
@@ -300,7 +310,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color: Colors.white,
+                                  color: _textPrimary,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14.5,
                                 ),
@@ -465,7 +475,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
         Text(
           value,
           style: const TextStyle(
-            color: Colors.white,
+            color: _textPrimary,
             fontSize: 12.5,
             fontWeight: FontWeight.w600,
           ),
@@ -514,7 +524,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
           const Text(
             'Tidak ada peminjaman',
             style: TextStyle(
-              color: Colors.white,
+              color: _textPrimary,
               fontSize: 15,
               fontWeight: FontWeight.bold,
             ),
@@ -601,7 +611,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
                           Text(
                             item.title,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: _textPrimary,
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
@@ -630,7 +640,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
                   _sheetRow(
                     'Denda',
                     item.fineStatus == FineStatus.paid
-                        ? '${AppFormatters.formatCurrency(item.fine)} (Lunas simulasi)'
+                        ? '${AppFormatters.formatCurrency(item.fine)} (Lunas)'
                         : AppFormatters.formatCurrency(item.fine),
                     valueColor:
                         item.fineStatus == FineStatus.paid ? _green : _red,
@@ -653,7 +663,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
                           );
                         },
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
+                          foregroundColor: _textPrimary,
                           minimumSize: const Size.fromHeight(46),
                           side: const BorderSide(color: _border),
                           shape: RoundedRectangleBorder(
@@ -705,7 +715,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
           Text(
             value,
             style: TextStyle(
-              color: valueColor ?? Colors.white,
+              color: valueColor ?? _textPrimary,
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),

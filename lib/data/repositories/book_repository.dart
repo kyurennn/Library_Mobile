@@ -42,17 +42,22 @@ class BookRepository {
       }),
       _bookService.getBooks(limit: 100),
       _bookService.getCategories(),
-      _loanService.getMyLoans(),
+      _loanService.getMyLoans(status: 'ACTIVE'),
+      _loanService.getMyLoans(status: 'RETURNED'),
     ]);
 
     final bookPage = results[1] as BookPageResult;
     final categories = results[2] as List<CategoryModel>;
-    final loans = results[3] as List<LoanModel>;
+    // Bila pengembalian terjadi di antara kedua GET, utamakan data yang selesai.
+    final loans = <int, LoanModel>{
+      for (final loan in results[3] as List<LoanModel>) loan.id: loan,
+      for (final loan in results[4] as List<LoanModel>) loan.id: loan,
+    };
 
     return LibrarySnapshot(
       books: bookPage.books,
       categories: categories,
-      myLoans: loans,
+      myLoans: loans.values.toList(),
       reservations: results[0] as List<BookReservation>,
       reservationError: reservationError,
     );
@@ -65,6 +70,9 @@ class BookRepository {
   Future<LoanModel> createLoan({required int bookId, int durationDays = 14}) {
     return _loanService.createLoan(bookId: bookId, durationDays: durationDays);
   }
+
+  Future<LoanModel> payFine(int loanId, FinePaymentMethod method) =>
+      _loanService.payFine(loanId, method);
 
   Future<LoanModel> extendLoan(int loanId) => _loanService.extendLoan(loanId);
 
