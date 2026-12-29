@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
+import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/data/dummy/offline_library.dart';
 import 'package:library_mobile/data/models/book_model.dart';
@@ -142,7 +145,7 @@ class CatalogViewModel extends ChangeNotifier {
     try {
       return ActionResult(success: true, message: await action());
     } on ApiException catch (e) {
-      reload = e.isConflict || e.isNotFound || e.statusCode == null;
+      reload = _isOutdated(e);
       return ActionResult(
         success: false,
         message: e.isNotFound
@@ -256,7 +259,7 @@ class CatalogViewModel extends ChangeNotifier {
       _myLoans = [
         for (final loan in _myLoans) loan.id == item.id ? updated : loan,
       ];
-      return 'Berhasil diperpanjang hingga ${updated.dueAt}.';
+      return 'Berhasil diperpanjang hingga ${_dueDateLabel(updated)}.';
     });
   }
 
@@ -486,10 +489,14 @@ class CatalogViewModel extends ChangeNotifier {
       if (session != _generation) return;
       _books = snapshot.books;
       _categories = snapshot.categories;
-      _myLoans = snapshot.myLoans;
       _reservations = snapshot.reservations;
       _reservationError = snapshot.reservationError;
-      _hasLoaded = true;
+      _errorMessage = snapshot.loanError;
+      // Pinjaman yang gagal dimuat jangan sampai terbaca sebagai tidak ada
+      if (snapshot.loanError == null) {
+        _myLoans = snapshot.myLoans;
+        _hasLoaded = true;
+      }
     } catch (e) {
       if (session == _generation) {
         _errorMessage = e is ApiException
@@ -569,6 +576,7 @@ class CatalogViewModel extends ChangeNotifier {
     }
 
     final session = _generation;
+    bool reload = false;
     _isSubmitting = true;
     notifyListeners();
 
@@ -605,9 +613,10 @@ class CatalogViewModel extends ChangeNotifier {
       return ActionResult(
         success: true,
         message:
-            'Berhasil meminjam "${book.title}"! Jatuh tempo: ${createdLoan.dueAt}.',
+            'Berhasil meminjam "${book.title}"! Jatuh tempo: ${_dueDateLabel(createdLoan)}.',
       );
     } on ApiException catch (e) {
+      reload = _isOutdated(e);
       return ActionResult(success: false, message: e.message);
     } catch (_) {
       return const ActionResult(
@@ -618,8 +627,19 @@ class CatalogViewModel extends ChangeNotifier {
       if (session == _generation) {
         _isSubmitting = false;
         notifyListeners();
+        // Tidak ditunggu, supaya pesan penolakannya langsung tampil
+        if (reload) unawaited(refresh());
       }
     }
+  }
+
+  // Stok atau pinjaman di server kemungkinan sudah berbeda dari yang tampil
+  static bool _isOutdated(ApiException error) =>
+      error.isConflict || error.isNotFound || error.statusCode == null;
+
+  static String _dueDateLabel(LoanModel loan) {
+    final date = loan.dueDate;
+    return date == null ? loan.dueAt : AppFormatters.formatDate(date);
   }
 
   Future<ActionResult> returnLoan(LoanModel loan) async {
@@ -635,6 +655,7 @@ class CatalogViewModel extends ChangeNotifier {
       );
     }
     final session = _generation;
+    bool reload = false;
     _isSubmitting = true;
     notifyListeners();
 
@@ -674,6 +695,7 @@ class CatalogViewModel extends ChangeNotifier {
               'Konfirmasi pengembalian dicatat oleh petugas loket. Tunjukkan ID Pinjam #${loan.id} & Kartu $memberCode di meja sirkulasi.',
         );
       }
+      reload = _isOutdated(e);
       return ActionResult(success: false, message: e.message);
     } catch (_) {
       return const ActionResult(
@@ -684,6 +706,7 @@ class CatalogViewModel extends ChangeNotifier {
       if (session == _generation) {
         _isSubmitting = false;
         notifyListeners();
+        if (reload) unawaited(refresh());
       }
     }
   }

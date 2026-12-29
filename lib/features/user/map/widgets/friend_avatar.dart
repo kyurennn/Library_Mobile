@@ -84,6 +84,7 @@ class FriendAvatar extends StatelessWidget {
       alignment: Alignment.center,
       child: Text(
         initial,
+        textScaler: TextScaler.noScaling,
         style: TextStyle(
           color: Colors.white,
           fontSize: size * 0.38,

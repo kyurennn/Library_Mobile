@@ -147,9 +147,28 @@ class _SessionSheetState extends State<SessionSheet> {
   }
 
   bool get _isToday =>
-      ReservationDates.isSameDay(widget.date, DateTime.now());
+      ReservationDates.isSameDay(widget.date, ReservationDates.now());
 
   void _close([RoomReservationItem? result]) => Navigator.of(context).pop(result);
+
+  // Server baru menolak setelah sesinya disetujui, jadi pengajuan yang sama
+  // dan masih menunggu dicek dari sini
+  Future<bool> _alreadyRequested(int slotId) async {
+    try {
+      final reservations = await widget.roomService.getMyReservations();
+      final date = RoomService.formatDateOnly(widget.date);
+      return reservations.any(
+        (r) =>
+            r.roomId == widget.room.apiId &&
+            r.slotId == slotId &&
+            r.date == date &&
+            r.status != 'REJECTED',
+      );
+    } catch (_) {
+      // Riwayat gagal dimuat, biarkan server yang memutuskan
+      return false;
+    }
+  }
 
   Future<void> _submit() async {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -190,6 +209,16 @@ class _SessionSheetState extends State<SessionSheet> {
     });
 
     try {
+      final alreadyRequested = await _alreadyRequested(session.slotId!);
+      if (!mounted) return;
+      if (alreadyRequested) {
+        setState(() {
+          _error = 'Sesi ini sudah kamu ajukan. Cek statusnya di Riwayat.';
+          _submitting = false;
+        });
+        return;
+      }
+
       final created = await widget.roomService.createReservation(
         roomId: widget.room.apiId!,
         slotId: session.slotId!,
@@ -401,45 +430,56 @@ class _SessionSheetState extends State<SessionSheet> {
   }
 
   Widget _buildListHeader() {
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
-      runSpacing: 4,
-      children: [
-        const Text(
-          'Daftar Sesi Tersedia',
-          style: TextStyle(color: _textGrey, fontSize: 12.5),
-        ),
-        Text(
-          'Durasi: ${widget.room.sessionHours} Jam / Sesi',
-          style: const TextStyle(color: _textGrey, fontSize: 12.5),
-        ),
-      ],
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          const Text(
+            'Daftar Sesi Tersedia',
+            style: TextStyle(color: _textGrey, fontSize: 12.5),
+          ),
+          Text(
+            'Durasi: ${widget.room.sessionHours} Jam / Sesi',
+            style: const TextStyle(color: _textGrey, fontSize: 12.5),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildSessionTile(int index, RoomSession session) {
-    final isBooked = !session.isAvailable;
+    final isPassed = session.isPassed;
+    final isDisabled = !session.isAvailable;
     final isSelected = _selectedIndex == index;
 
     final Color borderColor = isSelected ? _primary : _cardBorder;
-    final Color dotColor = isBooked
+    final Color dotColor = isDisabled
         ? _subGrey
         : (isSelected ? _primary : _green);
 
-    final String statusText = isBooked
-        ? 'Sudah Direservasi'
+    final String statusText = isDisabled
+        ? (isPassed ? 'Sudah Lewat' : 'Sudah Direservasi')
         : (isSelected ? 'Terpilih' : 'Tersedia');
 
     final Widget trailing;
-    if (isBooked) {
-      trailing = const Row(
+    if (isDisabled) {
+      trailing = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.lock_outline, color: _subGrey, size: 14),
-          SizedBox(width: 4),
-          Text('Penuh', style: TextStyle(color: _subGrey, fontSize: 12.5)),
+          Icon(
+            isPassed ? Icons.timer_off_outlined : Icons.lock_outline,
+            color: _subGrey,
+            size: 14,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            isPassed ? 'Lewat' : 'Penuh',
+            style: const TextStyle(color: _subGrey, fontSize: 12.5),
+          ),
         ],
       );
     } else if (isSelected) {
@@ -456,9 +496,9 @@ class _SessionSheetState extends State<SessionSheet> {
     }
 
     return Opacity(
-      opacity: isBooked ? 0.6 : 1,
+      opacity: isDisabled ? 0.6 : 1,
       child: InkWell(
-        onTap: isBooked || _submitting
+        onTap: isDisabled || _submitting
             ? null
             : () => setState(() {
                   _selectedIndex = index;
@@ -490,10 +530,10 @@ class _SessionSheetState extends State<SessionSheet> {
                     Text(
                       session.timeRange,
                       style: TextStyle(
-                        color: isBooked ? _subGrey : _textPrimary,
+                        color: isDisabled ? _subGrey : _textPrimary,
                         fontSize: 14.5,
                         fontWeight: FontWeight.bold,
-                        decoration: isBooked
+                        decoration: isDisabled
                             ? TextDecoration.lineThrough
                             : TextDecoration.none,
                         decorationColor: _subGrey,

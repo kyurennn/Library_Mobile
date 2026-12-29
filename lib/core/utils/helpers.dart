@@ -45,6 +45,7 @@ class AppHelpers {
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(title),
         content: Text(content),
         actions: [

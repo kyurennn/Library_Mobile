@@ -15,13 +15,13 @@ class PegawaiLoansViewModel extends ChangeNotifier {
     LoanRepository? repository,
     LoanService? loanService,
     AuthSession? session,
-    DateTime? clock,
-  })  : _repository = repository ??
-            LoanRepository(loanService: loanService, session: session),
-        clock = clock ?? DateTime.now();
+    this.clock = DateTime.now,
+  }) : _repository = repository ??
+            LoanRepository(loanService: loanService, session: session);
 
   final LoanRepository _repository;
-  final DateTime clock;
+  final DateTime Function() clock;
+  bool _disposed = false;
 
   List<LoanModel> _loans = const [];
   LoanMonitorFilter _filter = LoanMonitorFilter.all;
@@ -30,7 +30,12 @@ class PegawaiLoansViewModel extends ChangeNotifier {
   bool _hasLoaded = false;
   String? _errorMessage;
 
-  DateTime get today => DateTime(clock.year, clock.month, clock.day);
+  // Dihitung ulang setiap dipakai, karena halaman ini bisa terbuka
+  // berhari-hari di meja petugas
+  DateTime get today {
+    final now = clock();
+    return DateTime(now.year, now.month, now.day);
+  }
 
   List<LoanModel> get allActiveLoans => List.unmodifiable(_loans);
   LoanMonitorFilter get filter => _filter;
@@ -152,8 +157,15 @@ class PegawaiLoansViewModel extends ChangeNotifier {
       _errorMessage = 'Gagal memuat daftar peminjaman dari server.';
     } finally {
       _isLoading = false;
-      notifyListeners();
+      // Petugas bisa sudah keluar sebelum server menjawab
+      if (!_disposed) notifyListeners();
     }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
   void setQuery(String value) {

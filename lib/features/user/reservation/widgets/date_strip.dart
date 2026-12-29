@@ -65,11 +65,20 @@ class ReservationDates {
   static bool isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
-  // Daftar [count] hari mulai dari hari ini
-  static List<DateTime> upcoming({int count = 5}) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    return List.generate(count, (i) => today.add(Duration(days: i)));
+  // Jam perpustakaan saat ini. Server memakai WIB, jadi zona waktu HP diabaikan.
+  static DateTime now() => toWib(DateTime.now());
+
+  static DateTime toWib(DateTime instant) {
+    final wib = instant.toUtc().add(const Duration(hours: 7));
+    return DateTime(wib.year, wib.month, wib.day, wib.hour, wib.minute);
+  }
+
+  // Daftar [count] hari mulai dari tanggal [from]
+  static List<DateTime> upcoming({required DateTime from, int count = 5}) {
+    return List.generate(
+      count,
+      (i) => DateTime(from.year, from.month, from.day + i),
+    );
   }
 }
 

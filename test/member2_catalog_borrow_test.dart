@@ -1,12 +1,26 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:library_mobile/core/network/api_client.dart';
+import 'package:library_mobile/core/network/api_exception.dart';
+import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/models/book_model.dart';
+import 'package:library_mobile/data/models/book_reservation.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
+import 'package:library_mobile/data/models/user_model.dart';
 import 'package:library_mobile/data/repositories/book_repository.dart';
+import 'package:library_mobile/data/services/book_service.dart';
+import 'package:library_mobile/data/services/loan_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/shared/catalog/views/catalog_view.dart';
 import 'package:library_mobile/features/shared/catalog/widgets/return_book_sheet.dart';
 import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
+import 'package:library_mobile/features/user/book_reservation/views/book_reservations_view.dart';
+import 'package:library_mobile/features/user/main/views/main_view.dart';
+import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
 import 'package:provider/provider.dart';
 
 // Repository tiruan untuk pengujian tanpa koneksi jaringan
@@ -14,16 +28,22 @@ class _FakeBookRepository extends BookRepository {
   _FakeBookRepository({
     required List<BookModel> books,
     List<LoanModel> loans = const [],
+    this.reservations = const [],
+    this.loadTime,
   })  : _books = List<BookModel>.from(books),
         _loans = List<LoanModel>.from(loans);
 
   final List<BookModel> _books;
   final List<LoanModel> _loans;
+  final List<BookReservation> reservations;
+  final Duration? loadTime;
+  bool returnedAtDesk = false; // sudah dicatat petugas lebih dulu
   int _nextLoanId = 500;
   int? lastBorrowedDuration;
 
   @override
   Future<LibrarySnapshot> fetchLibrarySnapshot() async {
+    if (loadTime case final time?) await Future<void>.delayed(time);
     return LibrarySnapshot(
       books: List<BookModel>.from(_books),
       categories: const [
@@ -31,7 +51,13 @@ class _FakeBookRepository extends BookRepository {
         CategoryModel(id: 2, name: 'Self Help'),
       ],
       myLoans: List<LoanModel>.from(_loans),
+      reservations: reservations,
     );
+  }
+
+  @override
+  Future<void> cancelBookReservation(int id) async {
+    throw const ApiException('Reservasi tidak ditemukan.', statusCode: 404);
   }
 
   @override
@@ -79,6 +105,10 @@ class _FakeBookRepository extends BookRepository {
 
   @override
   Future<LoanModel> returnLoan(int loanId) async {
+    if (returnedAtDesk) {
+      _loans.removeWhere((l) => l.id == loanId);
+      throw const ApiException('Buku sudah dikembalikan.', statusCode: 409);
+    }
     final idx = _loans.indexWhere((l) => l.id == loanId);
     final loan = _loans[idx];
     final bIdx = _books.indexWhere((b) => b.id == loan.bookId);
@@ -105,6 +135,21 @@ class _FakeBookRepository extends BookRepository {
     );
     _loans[idx] = returned;
     return returned;
+  }
+}
+
+// Eksemplar terakhir keburu dipinjam anggota lain
+class _SoldOutRepository extends _FakeBookRepository {
+  _SoldOutRepository({required super.books});
+
+  @override
+  Future<LoanModel> createLoan({
+    required int bookId,
+    int durationDays = 14,
+  }) async {
+    final index = _books.indexWhere((b) => b.id == bookId);
+    _books[index] = _books[index].copyWith(availableCopies: 0);
+    throw const ApiException('Stok buku sedang habis.', statusCode: 409);
   }
 }
 
@@ -279,5 +324,165 @@ void main() {
 
     expect(vm.activeLoanCount, 0);
     expect(vm.findBookById(1)?.availableCopies, 3);
+    // Hasilnya harus kelihatan, bukan tertutup sheet
+    expect(
+      find.textContaining('berhasil dikembalikan').hitTestable(),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Kotak cari di Jelajahi mengikuti pencarian dari halaman lain',
+      (WidgetTester tester) async {
+    final vm = CatalogViewModel(
+      repository: _FakeBookRepository(books: _sampleBooks()),
+    );
+    await tester.pumpWidget(
+      ChangeNotifierProvider<CatalogViewModel>.value(
+        value: vm,
+        child: const MaterialApp(home: CatalogView()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    vm.setSearchQuery('atomic');
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'atomic'), findsOneWidget);
+    expect(find.text('Laskar Pelangi'), findsNothing);
+
+    vm.setSearchQuery('');
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'atomic'), findsNothing);
+    expect(find.text('Laskar Pelangi'), findsWidgets);
+  });
+
+  testWidgets('Panah kembali di tab Tersimpan membuka Beranda',
+      (WidgetTester tester) async {
+    addTearDown(AuthSession.instance.clear);
+    AuthSession.instance.startOffline();
+    final vm = CatalogViewModel()..enterOfflineMode();
+    await tester.pumpWidget(
+      ChangeNotifierProvider<CatalogViewModel>.value(
+        value: vm,
+        child: const MaterialApp(home: MainView(initialIndex: 2)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<UserBottomNav>(find.byType(UserBottomNav)).selectedIndex,
+      0,
+    );
+  });
+
+  testWidgets('Pembatalan antrean yang gagal tetap memberi pesan',
+      (WidgetTester tester) async {
+    final vm = CatalogViewModel(
+      repository: _FakeBookRepository(
+        books: _sampleBooks(),
+        loadTime: const Duration(milliseconds: 300),
+        reservations: [
+          BookReservation(
+            id: 7,
+            position: 1,
+            memberId: 8,
+            createdAt: DateTime(2026, 12, 28),
+            book: _sampleBooks().last,
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(
+      ChangeNotifierProvider<CatalogViewModel>.value(
+        value: vm,
+        child: const MaterialApp(home: BookReservationsView()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Batalkan Reservasi'));
+    await tester.tap(find.text('Batalkan Reservasi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ya, batalkan'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  test('Stok ikut diperbarui saat server menolak peminjaman', () async {
+    final vm = CatalogViewModel(
+      repository: _SoldOutRepository(books: _sampleBooks()),
+    );
+    await vm.refresh();
+
+    final result = await vm.borrowBook(book: _sampleBooks().first);
+    expect(result.success, isFalse);
+    await pumpEventQueue();
+    expect(vm.findBookById(1)?.availableCopies, 0);
+  });
+
+  test('Pinjaman yang sudah dikembalikan di loket hilang dari daftar', () async {
+    final repo = _FakeBookRepository(books: _sampleBooks());
+    final vm = CatalogViewModel(repository: repo);
+    await vm.refresh();
+    await vm.borrowBook(book: _sampleBooks().first);
+    expect(vm.activeLoanCount, 1);
+
+    repo.returnedAtDesk = true;
+    final result = await vm.returnLoan(vm.activeLoans.single);
+    expect(result.success, isFalse);
+    await pumpEventQueue();
+    expect(vm.activeLoanCount, 0);
+  });
+
+  test('Katalog memuat semua halaman dan tetap tampil saat pinjaman gagal',
+      () async {
+    addTearDown(AuthSession.instance.clear);
+    AuthSession.instance.setSession(
+      accessToken: 'jwt-test-token',
+      user: const UserModel(
+        id: 8,
+        username: 'Kane Fukukitaru',
+        name: 'Kane Fukukitaru',
+        email: 'kane@example.id',
+        role: 'MEMBER',
+      ),
+    );
+    var loansDown = true;
+    final api = ApiClient(
+      client: MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/loans/mine') && loansDown) {
+          return http.Response('{"message":"Server sibuk"}', 500);
+        }
+        if (!path.endsWith('/books')) return http.Response('[]', 200);
+        final page = int.parse(request.url.queryParameters['page']!);
+        return http.Response(
+          jsonEncode({
+            'data': [
+              {'id': page, 'title': 'Buku $page', 'author': 'Penulis'},
+            ],
+            'meta': {'page': page, 'limit': 100, 'total': 3, 'totalPages': 3},
+          }),
+          200,
+        );
+      }),
+    );
+    final vm = CatalogViewModel(
+      repository: BookRepository(
+        bookService: BookService(client: api),
+        loanService: LoanService(client: api),
+      ),
+    );
+
+    await vm.refresh();
+    expect(vm.books.map((b) => b.title), ['Buku 1', 'Buku 2', 'Buku 3']);
+    expect(vm.errorMessage, contains('pinjamanmu gagal dimuat'));
+
+    loansDown = false;
+    await vm.refresh();
+    expect(vm.errorMessage, isNull);
+    expect(vm.hasLoaded, isTrue);
   });
 }

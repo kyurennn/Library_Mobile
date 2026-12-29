@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/repositories/member_library.dart';
+import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
+import 'package:provider/provider.dart';
 
 // Halaman Tersimpan (SavedView)
 class SavedView extends StatefulWidget {
-  const SavedView({super.key});
+  final VoidCallback? onBackToHome;
+
+  const SavedView({super.key, this.onBackToHome});
 
   @override
   State<SavedView> createState() => _SavedViewState();
@@ -79,6 +84,17 @@ class _SavedViewState extends State<SavedView> {
     );
   }
 
+  // Sebagai tab di MainView tidak ada halaman yang bisa di-pop
+  void _navigateBack() {
+    if (widget.onBackToHome != null) {
+      widget.onBackToHome!();
+    } else if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushReplacementNamed(context, AppRoutes.main);
+    }
+  }
+
   // Navigasi ke halaman detail buku
   void _openDetail(BookModel book) {
     Navigator.push(
@@ -89,6 +105,8 @@ class _SavedViewState extends State<SavedView> {
 
   @override
   Widget build(BuildContext context) {
+    final catalog = context.watch<CatalogViewModel>();
+
     return Scaffold(
       backgroundColor: _bg,
       appBar: _buildAppBar(),
@@ -108,8 +126,10 @@ class _SavedViewState extends State<SavedView> {
             return const Center(child: CircularProgressIndicator());
           }
           final query = _searchQuery.trim().toLowerCase();
+          // Stok diambil dari katalog karena daftar tersimpan jarang dimuat ulang
           final books = _library.saved
               .where((book) => book.title.toLowerCase().contains(query))
+              .map((book) => catalog.findBookById(book.id) ?? book)
               .toList();
           return RefreshIndicator(
             onRefresh: _library.loadSaved,
@@ -200,11 +220,8 @@ class _SavedViewState extends State<SavedView> {
       scrolledUnderElevation: 0,
       leading: IconButton(
         icon: const Icon(Icons.arrow_back, color: _textPrimary),
-        onPressed: () {
-          if (Navigator.canPop(context)) {
-            Navigator.pop(context);
-          }
-        },
+        tooltip: 'Kembali ke Beranda',
+        onPressed: _navigateBack,
       ),
       titleSpacing: 0,
       title: const Text(
@@ -321,61 +338,66 @@ class _SavedViewState extends State<SavedView> {
                 ),
                 const SizedBox(height: 10),
                 // Baris aksi: tombol "Lihat buku" dan icon bookmark
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () => _openDetail(book),
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _cyan,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Lihat buku',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.bold,
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: () => _openDetail(book),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _cyan,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'Lihat buku',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              SizedBox(width: 6),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                color: Colors.white,
-                                size: 15,
-                              ),
-                            ],
+                                SizedBox(width: 6),
+                                Icon(
+                                  Icons.arrow_forward_rounded,
+                                  color: Colors.white,
+                                  size: 15,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.bookmark_rounded,
-                        color: _cyan,
-                        size: 24,
+                      IconButton(
+                        icon: const Icon(
+                          Icons.bookmark_rounded,
+                          color: _cyan,
+                          size: 24,
+                        ),
+                        splashRadius: 20,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        tooltip: 'Hapus dari tersimpan',
+                        onPressed: _library.updating(book.id)
+                            ? null
+                            : () => _removeBook(book),
                       ),
-                      splashRadius: 20,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      tooltip: 'Hapus dari tersimpan',
-                      onPressed: _library.updating(book.id)
-                          ? null
-                          : () => _removeBook(book),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),

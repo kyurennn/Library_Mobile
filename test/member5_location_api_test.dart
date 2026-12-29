@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:library_mobile/core/network/api_client.dart';
@@ -12,11 +14,49 @@ import 'package:library_mobile/data/services/location_service.dart';
 import 'package:library_mobile/features/user/map/view_models/location_view_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+// GPS tiruan: [read] dijalankan setiap aplikasi meminta posisi pertama
+class _FakeGps extends GeolocatorPlatform {
+  _FakeGps(this.read);
+
+  Future<Position> Function() read;
+  final stream = StreamController<Position>.broadcast();
+
+  @override
+  Future<bool> isLocationServiceEnabled() async => true;
+
+  @override
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.whileInUse;
+
+  @override
+  Future<Position> getCurrentPosition({LocationSettings? locationSettings}) =>
+      read();
+
+  @override
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
+      stream.stream;
+}
+
+Position _inLibrary() => Position(
+      latitude: -6.97144,
+      longitude: 107.63201,
+      timestamp: DateTime(2026, 12, 29),
+      accuracy: 5,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    );
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final location = LocationViewModel.instance;
   final requests = <String>[];
+  Object? sentZone;
+  bool serverBroken = false;
   late ApiClient client;
 
   http.Response json(Object body) => http.Response(
@@ -28,6 +68,7 @@ void main() {
   // Server tiruan: di utara -6.9700 dianggap luar radius
   Future<http.Response> server(http.Request request) async {
     requests.add('${request.method} ${request.url.path.split('/api').last}');
+    if (serverBroken) return json({'floors': 'rusak'});
     switch (request.url.path.split('/locations').last) {
       case '/zones':
         return json({
@@ -59,6 +100,7 @@ void main() {
       default:
         if (request.method == 'DELETE') return json({'sharing': false});
         final body = jsonDecode(request.body) as Map<String, dynamic>;
+        sentZone = body['zone'];
         final inside = (body['latitude'] as num) < -6.9710;
         return json({
           'insideRadius': inside,
@@ -91,6 +133,8 @@ void main() {
     location.syncAccount();
     location.service = LocationService(client: client);
     requests.clear();
+    sentZone = null;
+    serverBroken = false;
   });
 
   tearDown(() {
@@ -143,6 +187,128 @@ void main() {
     await idle();
     expect(requests, ['DELETE /locations/me']);
     expect(location.isSharing, isFalse);
+  });
+
+  test('jawaban server yang rusak tidak membuat peta berhenti diperbarui', () async {
+    serverBroken = true;
+    location.startLive();
+    await idle();
+    expect(location.errorMessage, isNotNull);
+
+    serverBroken = false;
+    location.setFilter(VisibilityFilter.all);
+    await idle();
+    expect(location.errorMessage, isNull);
+    expect(location.visiblePeople(), hasLength(1));
+  });
+
+  test('membuka peta lagi tidak mengirim posisi yang lama', () async {
+    location.startLive();
+    location.startSharing();
+    location.applyCoordinates(-6.97144, 107.63201);
+    await idle();
+    expect(location.activePoint, isNotNull);
+
+    location.stopLive();
+    requests.clear();
+    location.startLive();
+    await idle();
+    expect(requests, isNot(contains('PUT /locations/me')));
+    expect(location.activePoint, isNull);
+  });
+
+  test('check-in manual lepas setelah anggota pindah zona', () async {
+    location.startLive();
+    await idle();
+    location.startSharing();
+    location.applyCoordinates(-6.97144, 107.63201);
+    expect(location.checkIn(_anyZone), isNull);
+    await idle();
+    expect(sentZone, _anyZone.name);
+
+    // Bergeser beberapa meter masih dianggap di tempat yang sama
+    location.applyCoordinates(-6.97146, 107.63204);
+    location.setAnonymous(false);
+    await idle();
+    expect(sentZone, _anyZone.name);
+
+    location.applyCoordinates(-6.97150, 107.63215);
+    location.setAnonymous(false);
+    await idle();
+    expect(sentZone, isNull);
+  });
+
+  group('GPS perangkat', () {
+    final original = GeolocatorPlatform.instance;
+    setUp(() => LocationViewModel.disableDeviceGps = false);
+    tearDown(() => GeolocatorPlatform.instance = original);
+
+    test('tidak ikut menyala kalau peta ditutup selagi mencari sinyal', () async {
+      final signal = Completer<Position>();
+      final gps = _FakeGps(() => signal.future);
+      GeolocatorPlatform.instance = gps;
+
+      location.startLive();
+      location.startSharing();
+      await idle();
+      location.stopLive();
+      signal.complete(_inLibrary());
+      await idle();
+
+      expect(gps.stream.hasListener, isFalse);
+      expect(requests, isNot(contains('PUT /locations/me')));
+    });
+
+    testWidgets('dicoba lagi setelah gagal membaca posisi', (tester) async {
+      final gps = _FakeGps(() async => throw TimeoutException('sinyal lemah'));
+      GeolocatorPlatform.instance = gps;
+
+      location.startSharing();
+      await tester.pump();
+      expect(location.gpsState, GpsTrackingState.unavailable);
+
+      gps.read = () async => _inLibrary();
+      await tester.pump(LocationViewModel.gpsRetryDelay);
+      expect(location.gpsState, isNot(GpsTrackingState.unavailable));
+      expect(gps.stream.hasListener, isTrue);
+      location.reset();
+    });
+
+    testWidgets('tidak dinyalakan ulang kalau sudah pulih sendiri', (tester) async {
+      var reads = 0;
+      final gps = _FakeGps(() async {
+        reads++;
+        return _inLibrary();
+      });
+      GeolocatorPlatform.instance = gps;
+
+      location.startSharing();
+      await tester.pump();
+      gps.stream.addError('sinyal hilang sebentar');
+      await tester.pump();
+      gps.stream.add(_inLibrary());
+      await tester.pump(LocationViewModel.gpsRetryDelay * 2);
+
+      expect(reads, 1);
+      expect(gps.stream.hasListener, isTrue);
+      location.reset();
+    });
+
+    test('tidak menimpa zona check-in di mode offline', () async {
+      final gps = _FakeGps(() async => _inLibrary());
+      GeolocatorPlatform.instance = gps;
+      AuthSession.instance.startOffline();
+
+      location.startSharing();
+      await idle();
+      expect(gps.stream.hasListener, isTrue);
+
+      final zone = MapDummy.zones.last;
+      expect(location.checkIn(zone), isNull);
+      await idle();
+      expect(gps.stream.hasListener, isFalse);
+      expect(location.myZone, zone);
+    });
   });
 }
 

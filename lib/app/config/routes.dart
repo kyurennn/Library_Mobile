@@ -65,7 +65,8 @@ class AppRoutes {
         );
 
       case register:
-        return MaterialPageRoute(
+        // Username yang baru didaftarkan dikirim balik ke halaman login
+        return MaterialPageRoute<String>(
           builder: (_) => const RegisterView(),
           settings: settings,
         );

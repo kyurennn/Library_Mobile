@@ -96,6 +96,15 @@ class _RoomsViewState extends State<RoomsView> {
     }
   }
 
+  // Daftar lama tetap tampil, jadi kegagalannya diberitahukan lewat pesan
+  Future<void> _refresh() async {
+    await _loadRooms();
+    if (!mounted || _error == null || _rooms.isEmpty) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(_error!)));
+  }
+
   List<String> get _categories {
     final unique = <String>{'Semua'};
     for (final room in _rooms) {
@@ -154,7 +163,7 @@ class _RoomsViewState extends State<RoomsView> {
           actions: [
             IconButton(
               tooltip: 'Muat ulang ruangan',
-              onPressed: _loading ? null : _loadRooms,
+              onPressed: _loading ? null : _refresh,
               icon: const Icon(Icons.refresh_rounded, color: _textPrimary),
             ),
           ],
@@ -165,7 +174,7 @@ class _RoomsViewState extends State<RoomsView> {
         ),
         body: RefreshIndicator(
           color: AppColors.primary,
-          onRefresh: _loadRooms,
+          onRefresh: _refresh,
           child: Scrollbar(
             controller: _scrollController,
             child: ListView(

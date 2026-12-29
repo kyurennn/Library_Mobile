@@ -156,6 +156,34 @@ void main() {
     expect(result.first.isOverdue, isTrue);
   });
 
+  test('Status jatuh tempo ikut berganti hari walau aplikasi tidak ditutup',
+      () async {
+    var now = DateTime(2026, 12, 26);
+    final vm = PegawaiLoansViewModel(
+      repository: LoanRepository(
+        loanService: _FakeLoanService(loans: _sampleLoans()),
+      ),
+      clock: () => now,
+    );
+    await vm.loadLoans();
+    final loan = vm.allActiveLoans.firstWhere((l) => l.id == 2);
+    expect(vm.statusLabelOf(loan), '1 hari lagi');
+
+    now = DateTime(2026, 12, 27);
+    expect(vm.statusLabelOf(loan), 'Tenggat Hari Ini');
+  });
+
+  test('Keluar saat daftar masih dimuat tidak menimbulkan galat', () async {
+    final vm = PegawaiLoansViewModel(
+      repository: LoanRepository(
+        loanService: _FakeLoanService(loans: _sampleLoans()),
+      ),
+    );
+    final loading = vm.loadLoans();
+    vm.dispose();
+    await expectLater(loading, completes);
+  });
+
   testWidgets('FR-13: menampilkan ringkasan & daftar peminjam aktif hanya baca',
       (tester) async {
     tester.view.physicalSize = const Size(412, 915);
@@ -165,7 +193,7 @@ void main() {
     final repo = LoanRepository(
       loanService: _FakeLoanService(loans: _sampleLoans()),
     );
-    final vm = PegawaiLoansViewModel(repository: repo, clock: fixedClock);
+    final vm = PegawaiLoansViewModel(repository: repo, clock: () => fixedClock);
 
     await tester.pumpWidget(
       MaterialApp(home: PegawaiMainView(viewModel: vm)),
@@ -197,7 +225,7 @@ void main() {
     final repo = LoanRepository(
       loanService: _FakeLoanService(loans: _sampleLoans()),
     );
-    final vm = PegawaiLoansViewModel(repository: repo, clock: fixedClock);
+    final vm = PegawaiLoansViewModel(repository: repo, clock: () => fixedClock);
 
     await tester.pumpWidget(
       MaterialApp(home: PegawaiMainView(viewModel: vm)),
@@ -236,7 +264,7 @@ void main() {
     final repo = LoanRepository(
       loanService: _FakeLoanService(loans: _sampleLoans()),
     );
-    final vm = PegawaiLoansViewModel(repository: repo, clock: fixedClock);
+    final vm = PegawaiLoansViewModel(repository: repo, clock: () => fixedClock);
 
     await tester.pumpWidget(
       MaterialApp(home: PegawaiMainView(viewModel: vm)),
@@ -257,7 +285,7 @@ void main() {
     final repo = LoanRepository(
       loanService: _FakeLoanService(loans: _sampleLoans()),
     );
-    final vm = PegawaiLoansViewModel(repository: repo, clock: fixedClock);
+    final vm = PegawaiLoansViewModel(repository: repo, clock: () => fixedClock);
 
     await tester.pumpWidget(
       MaterialApp(home: PegawaiMainView(viewModel: vm)),
@@ -282,7 +310,7 @@ void main() {
       error: const ApiException('Server sedang tidak dapat diakses.'),
     );
     final repo = LoanRepository(loanService: service);
-    final vm = PegawaiLoansViewModel(repository: repo, clock: fixedClock);
+    final vm = PegawaiLoansViewModel(repository: repo, clock: () => fixedClock);
 
     await tester.pumpWidget(
       MaterialApp(home: PegawaiMainView(viewModel: vm)),

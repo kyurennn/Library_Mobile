@@ -18,6 +18,7 @@ class MemberAvatar extends StatelessWidget {
           child: Center(
             child: Text(
               MemberCard.firstName.characters.first.toUpperCase(),
+              textScaler: TextScaler.noScaling,
               style: const TextStyle(
                 color: AppColors.primary,
                 fontWeight: FontWeight.bold,

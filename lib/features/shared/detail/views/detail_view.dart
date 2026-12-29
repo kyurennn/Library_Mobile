@@ -869,10 +869,10 @@ class _DetailViewState extends State<DetailView> {
       children: [
         SizedBox(
           width: double.infinity,
-          height: 52,
           child: ElevatedButton.icon(
             onPressed: vm.isSubmitting ? null : onPressed,
             style: ElevatedButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
               backgroundColor: _cyan,
               foregroundColor: Colors.white,
               disabledBackgroundColor: AppColors.subtleAlt,
@@ -902,12 +902,12 @@ class _DetailViewState extends State<DetailView> {
         const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,
-          height: 48,
           child: OutlinedButton(
             onPressed: () {
               if (Navigator.canPop(context)) Navigator.pop(context);
             },
             style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
               foregroundColor: _textPrimary,
               side: const BorderSide(color: _cardBorder),
               shape: RoundedRectangleBorder(

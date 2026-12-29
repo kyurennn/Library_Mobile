@@ -3,6 +3,7 @@ import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/utils/string_extensions.dart';
+import 'package:library_mobile/core/utils/text_scale.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
@@ -34,27 +35,35 @@ class _CatalogViewState extends State<CatalogView> {
 
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  late final CatalogViewModel _vm;
   bool _showAll = false;
 
   @override
   void initState() {
     super.initState();
+    _vm = context.read<CatalogViewModel>()..addListener(_syncSearchBox);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final vm = context.read<CatalogViewModel>();
-      vm.ensureLoaded();
+      _vm.ensureLoaded();
       final q = widget.initialQuery?.trim();
-      if (q != null && q.isNotEmpty) {
-        _searchController.text = q;
-        vm.setSearchQuery(q);
-      } else if (vm.searchQuery.isNotEmpty) {
-        _searchController.text = vm.searchQuery;
-      }
+      if (q != null && q.isNotEmpty) _vm.setSearchQuery(q);
+      _syncSearchBox();
     });
+  }
+
+  // Kata kunci juga bisa datang dari Beranda, jadi kotaknya harus ikut berubah
+  void _syncSearchBox() {
+    final query = _vm.searchQuery;
+    if (_searchController.text == query) return;
+    _searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
   }
 
   @override
   void dispose() {
+    _vm.removeListener(_syncSearchBox);
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -117,14 +126,15 @@ class _CatalogViewState extends State<CatalogView> {
                   ),
                   const SizedBox(height: 16),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Filter & Urutkan',
-                        style: TextStyle(
-                          color: _textPrimary,
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
+                      const Expanded(
+                        child: Text(
+                          'Filter & Urutkan',
+                          style: TextStyle(
+                            color: _textPrimary,
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                       TextButton(
@@ -490,7 +500,7 @@ class _CatalogViewState extends State<CatalogView> {
   Widget _buildCategoryChips(CatalogViewModel vm) {
     final labels = vm.categoryLabels;
     return SizedBox(
-      height: 38,
+      height: 20 + 18 * textScaleOf(context),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
@@ -616,12 +626,14 @@ class _CatalogViewState extends State<CatalogView> {
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              'Lihat buku',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.bold,
+                            Flexible(
+                              child: Text(
+                                'Lihat buku',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                             SizedBox(width: 6),
@@ -645,66 +657,69 @@ class _CatalogViewState extends State<CatalogView> {
   }
 
   Widget _buildCollectionHeader(CatalogViewModel vm, int totalCount) {
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.end,
-      spacing: 8,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Jelajahi koleksi',
-              style: TextStyle(
-                color: _textPrimary,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.end,
+        spacing: 8,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Jelajahi koleksi',
+                style: TextStyle(
+                  color: _textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '$totalCount buku ditemukan${vm.onlyAvailable ? ' (tersedia)' : ''}',
+                style: const TextStyle(color: _textGrey, fontSize: 12),
+              ),
+            ],
+          ),
+          PopupMenuButton<String>(
+            initialValue: vm.selectedSort,
+            onSelected: vm.setSort,
+            color: _cardBg,
+            elevation: 6,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: const BorderSide(color: _cardBorder),
+            ),
+            offset: const Offset(0, 32),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    vm.selectedSort,
+                    style: const TextStyle(
+                      color: _textGrey,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    color: _textGrey,
+                    size: 18,
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              '$totalCount buku ditemukan${vm.onlyAvailable ? ' (tersedia)' : ''}',
-              style: const TextStyle(color: _textGrey, fontSize: 12),
-            ),
-          ],
-        ),
-        PopupMenuButton<String>(
-          initialValue: vm.selectedSort,
-          onSelected: vm.setSort,
-          color: _cardBg,
-          elevation: 6,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: const BorderSide(color: _cardBorder),
+            itemBuilder: (_) => CatalogViewModel.sortOptions
+                .map((label) => _buildSortItem(vm, label))
+                .toList(),
           ),
-          offset: const Offset(0, 32),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  vm.selectedSort,
-                  style: const TextStyle(
-                    color: _textGrey,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 2),
-                const Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  color: _textGrey,
-                  size: 18,
-                ),
-              ],
-            ),
-          ),
-          itemBuilder: (_) => CatalogViewModel.sortOptions
-              .map((label) => _buildSortItem(vm, label))
-              .toList(),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -736,11 +751,12 @@ class _CatalogViewState extends State<CatalogView> {
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: books.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         crossAxisSpacing: 14,
         mainAxisSpacing: 18,
-        childAspectRatio: 0.56,
+        // Kartu ikut memanjang saat teks dibesarkan supaya sampul tidak terjepit
+        childAspectRatio: 0.56 / (0.75 + 0.25 * textScaleOf(context)),
       ),
       itemBuilder: (_, index) => _buildBookCard(books[index]),
     );
@@ -811,36 +827,40 @@ class _CatalogViewState extends State<CatalogView> {
     return BookCover(book.resolvedCover, placeholder: _buildPlaceholder(book));
   }
 
+  // Pengganti gambar sampul. Judulnya sudah tampil di kartu, jadi teks di sini
+  // tidak ikut dibesarkan supaya tetap muat
   Widget _buildPlaceholder(BookModel book) {
-    return Container(
-      color: AppColors.subtle,
-      padding: const EdgeInsets.all(10),
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.auto_stories_rounded, color: _cyan, size: 32),
-            const SizedBox(height: 8),
-            Text(
-              book.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: _textPrimary,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
+    return MediaQuery.withNoTextScaling(
+      child: Container(
+        color: AppColors.subtle,
+        padding: const EdgeInsets.all(10),
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.auto_stories_rounded, color: _cyan, size: 32),
+              const SizedBox(height: 8),
+              Text(
+                book.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: _textPrimary,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              book.categoryName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: _textGrey, fontSize: 10),
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                book.categoryName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _textGrey, fontSize: 10),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -861,12 +881,14 @@ class _CatalogViewState extends State<CatalogView> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(
-              'Tampilkan semua ($totalCount buku)',
-              style: const TextStyle(
-                color: _textGrey,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
+            Flexible(
+              child: Text(
+                'Tampilkan semua ($totalCount buku)',
+                style: const TextStyle(
+                  color: _textGrey,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
             const SizedBox(width: 6),

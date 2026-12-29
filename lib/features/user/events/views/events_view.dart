@@ -97,6 +97,15 @@ class _EventsViewState extends State<EventsView> {
     }
   }
 
+  // Daftar lama tetap tampil, jadi kegagalannya diberitahukan lewat pesan
+  Future<void> _refresh() async {
+    await _loadEvents();
+    if (!mounted || _error == null || _events.isEmpty) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(_error!)));
+  }
+
   List<EventItem> get _filteredEvents {
     final query = _searchQuery.trim().toLowerCase();
     if (query.isEmpty) return _events;
@@ -129,7 +138,7 @@ class _EventsViewState extends State<EventsView> {
         appBar: _buildAppBar(),
         body: RefreshIndicator(
           color: _cyan,
-          onRefresh: _loadEvents,
+          onRefresh: _refresh,
           child: _loading && _events.isEmpty
               ? const Center(child: CircularProgressIndicator(color: _cyan))
               : _error != null && _events.isEmpty
@@ -258,8 +267,7 @@ class _EventsViewState extends State<EventsView> {
         child: Row(
           children: [
             Container(
-              width: 52,
-              height: 56,
+              constraints: const BoxConstraints(minWidth: 52, minHeight: 56),
               decoration: BoxDecoration(
                 color: AppColors.subtle,
                 borderRadius: BorderRadius.circular(10),
