@@ -5,6 +5,7 @@ import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
+import 'package:library_mobile/core/widgets/member_avatar.dart';
 import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
@@ -146,6 +147,7 @@ class _MapViewState extends State<MapView> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: _cardBg,
+        scrollable: true,
         title: const Text(
           'Bagikan lokasimu?',
           style: TextStyle(color: _textPrimary, fontSize: 17, fontWeight: FontWeight.bold),
@@ -181,9 +183,11 @@ class _MapViewState extends State<MapView> {
       await _enableSharing();
       return;
     }
-    _location.stopSharing();
+    final removed = _location.stopSharing();
     setState(() => _navigating = false);
-    _notify('Berbagi lokasi dimatikan. Posisimu sudah dihapus.');
+    _notify('Berbagi lokasi dimatikan.');
+    if (await removed || !mounted || _location.isSharing) return;
+    _notify('Posisimu belum terhapus di server. Akan hilang sendiri dalam 5 menit.');
   }
 
   Future<void> _openCheckIn() async {
@@ -243,19 +247,22 @@ class _MapViewState extends State<MapView> {
   }
 
   void _showMyLocation() {
-    if (_location.isOutsideRadius) {
-      _focusLibrary();
-      _notify('Kamu berada di luar radius 50m, sehingga tidak ditampilkan di peta.');
-      return;
-    }
     final point = _location.activePoint;
     if (point == null) {
       _focusLibrary();
-      _notify('Berbagi lokasi masih mati. Menampilkan Oplib Tel-U.');
+      _notify(switch (_location.gpsState) {
+        GpsTrackingState.outsideRadius =>
+          'Kamu berada di luar radius 50m, sehingga tidak ditampilkan di peta.',
+        GpsTrackingState.unavailable =>
+          'GPS tidak tersedia. Nyalakan lokasi di HP dan izinkan aplikasi ini.',
+        GpsTrackingState.off =>
+          'Berbagi lokasi masih mati. Menampilkan Oplib Tel-U.',
+        _ => 'Posisimu masih dicari, tunggu sebentar.',
+      });
       return;
     }
     _moveCamera(point, zoom: 18.6);
-    _notify('Kamu berada di ${_location.myZone!.name}');
+    _notify('Kamu berada di ${_location.myZone?.name ?? 'Oplib Tel-U'}');
   }
 
   void _toggleNavigation() {
@@ -477,19 +484,20 @@ class _MapViewState extends State<MapView> {
   }
 
   Widget _buildFilterRow() {
-    return Row(
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         const Text(
           'Tampilkan:',
           style: TextStyle(color: _textGrey, fontSize: 12.5),
         ),
-        const SizedBox(width: 10),
         _buildChoice(
           'Semua',
           _location.filter == VisibilityFilter.all,
           () => _location.setFilter(VisibilityFilter.all),
         ),
-        const SizedBox(width: 8),
         _buildChoice(
           'Teman',
           _location.filter == VisibilityFilter.friends,
@@ -541,16 +549,7 @@ class _MapViewState extends State<MapView> {
             shape: BoxShape.circle,
             border: Border.all(color: _cyan.withValues(alpha: 0.5), width: 1.8),
           ),
-          child: ClipOval(
-            child: Image.asset(
-              'assets/images/profile_avatar.jpg',
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const ColoredBox(
-                color: AppColors.subtle,
-                child: Icon(Icons.person, color: _cyan, size: 26),
-              ),
-            ),
-          ),
+          child: const MemberAvatar(),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -923,14 +922,13 @@ class _MapViewState extends State<MapView> {
             style: const TextStyle(color: _textGrey, fontSize: 12.5),
           )
         else
-          SizedBox(
-            height: 108,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              itemCount: people.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 18),
-              itemBuilder: (_, i) => _buildPersonItem(people[i]),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 18,
+              children: [for (final person in people) _buildPersonItem(person)],
             ),
           ),
       ],
@@ -991,30 +989,28 @@ class _MapViewState extends State<MapView> {
       child: Row(
         children: [
           Expanded(
-            child: SizedBox(
-              height: 48,
-              child: ElevatedButton.icon(
-                onPressed: _toggleNavigation,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _navigating ? AppColors.danger : _cyan,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+            child: ElevatedButton.icon(
+              onPressed: _toggleNavigation,
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                backgroundColor: _navigating ? AppColors.danger : _cyan,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                icon: Icon(
-                  _navigating
-                      ? Icons.close_rounded
-                      : Icons.directions_walk_rounded,
-                  size: 20,
-                ),
-                label: Text(
-                  _navigating ? 'Hentikan Navigasi' : 'Mulai Navigasi Rute',
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.bold,
-                  ),
+              ),
+              icon: Icon(
+                _navigating
+                    ? Icons.close_rounded
+                    : Icons.directions_walk_rounded,
+                size: 20,
+              ),
+              label: Text(
+                _navigating ? 'Hentikan Navigasi' : 'Mulai Navigasi Rute',
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
             ),

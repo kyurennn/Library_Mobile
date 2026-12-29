@@ -152,13 +152,17 @@ class _CampusMapState extends State<CampusMap>
                       ),
                     ],
                   ),
-                MarkerLayer(
-                  markers: [
-                    _buildLibraryMarker(),
-                    if (highlight != null) _buildHighlightMarker(highlight),
-                    ..._buildPersonMarkers(),
-                    if (userPoint != null) _buildUserMarker(userPoint),
-                  ],
+                // Ukuran marker tetap, jadi pembesaran teksnya dibatasi
+                MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.3,
+                  child: MarkerLayer(
+                    markers: [
+                      _buildLibraryMarker(),
+                      if (highlight != null) _buildHighlightMarker(highlight),
+                      ..._buildPersonMarkers(),
+                      if (userPoint != null) _buildUserMarker(userPoint),
+                    ],
+                  ),
                 ),
               ],
             ),
