@@ -4,6 +4,7 @@ import 'package:library_mobile/data/models/event_model.dart';
 import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/features/auth/login_view.dart';
 import 'package:library_mobile/features/auth/register_view.dart';
+import 'package:library_mobile/features/pegawai/views/pegawai_account_view.dart';
 import 'package:library_mobile/features/pegawai/views/pegawai_main_view.dart';
 import 'package:library_mobile/features/shared/catalog/views/catalog_view.dart';
 import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
@@ -30,6 +31,7 @@ class AppRoutes {
   static const String register = '/register';
   static const String editProfile = '/edit-profile';
   static const String pegawai = '/pegawai';
+  static const String pegawaiAccount = '/pegawai-account';
   static const String home = '/home';
   static const String catalog = '/catalog';
   static const String saved = '/saved';
@@ -80,6 +82,12 @@ class AppRoutes {
       case pegawai:
         return MaterialPageRoute(
           builder: (_) => const PegawaiMainView(),
+          settings: settings,
+        );
+
+      case pegawaiAccount:
+        return MaterialPageRoute(
+          builder: (_) => const PegawaiAccountView(),
           settings: settings,
         );
 
