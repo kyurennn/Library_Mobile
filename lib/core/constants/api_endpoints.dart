@@ -28,7 +28,9 @@ class ApiEndpoints {
   static String returnLoan(int id) => '$baseUrl/loans/$id/return';
 
   static String payFine(int id) => '$baseUrl/loans/$id/pay-fine';
+  static String confirmFine(int id) => '$loans/$id/confirm-fine';
   static String extendLoan(int id) => '$baseUrl/loans/$id/extend';
+  static const String loanRules = '$loans/rules';
 
   static const String bookReservations = '$baseUrl/book-reservations';
   static const String myBookReservations = '$bookReservations/mine';
@@ -59,7 +61,5 @@ class ApiEndpoints {
   static const String myAvatar = '$me/avatar';
   static const String presence = '$baseUrl/presence';
   static String bookEbook(int id) => '$books/$id/ebook';
-  static const String loanRules = '$loans/rules';
-  static String confirmFine(int id) => '$loans/$id/confirm-fine';
   static String cancelReservation(int id) => '$reservations/$id';
 }

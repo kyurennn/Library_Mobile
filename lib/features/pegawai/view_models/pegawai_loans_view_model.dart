@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
+import 'package:library_mobile/data/models/loan_rules.dart';
+import 'package:library_mobile/data/models/staff_summary.dart';
 import 'package:library_mobile/data/repositories/loan_repository.dart';
 import 'package:library_mobile/data/services/loan_service.dart';
+import 'package:library_mobile/data/services/staff_service.dart';
 
 enum LoanMonitorFilter { all, overdue, dueSoon, normal }
 
@@ -14,12 +19,15 @@ class PegawaiLoansViewModel extends ChangeNotifier {
   PegawaiLoansViewModel({
     LoanRepository? repository,
     LoanService? loanService,
+    StaffService? staffService,
     AuthSession? session,
     this.clock = DateTime.now,
   }) : _repository = repository ??
-            LoanRepository(loanService: loanService, session: session);
+            LoanRepository(loanService: loanService, session: session),
+       _staffService = staffService ?? StaffService();
 
   final LoanRepository _repository;
+  final StaffService _staffService;
   final DateTime Function() clock;
   bool _disposed = false;
 
@@ -29,6 +37,8 @@ class PegawaiLoansViewModel extends ChangeNotifier {
   bool _isLoading = false;
   bool _hasLoaded = false;
   String? _errorMessage;
+  StaffSummary? _summary;
+  int? _submittedFineCount;
 
   // Dihitung ulang setiap dipakai, karena halaman ini bisa terbuka
   // berhari-hari di meja petugas
@@ -43,6 +53,9 @@ class PegawaiLoansViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
   String? get errorMessage => _errorMessage;
+  // Kosong selama belum termuat atau saat server gagal menjawab
+  StaffSummary? get summary => _summary;
+  int? get submittedFineCount => _submittedFineCount;
   bool get isOfflinePreview => _repository.isOfflineMode;
 
   bool get hasActiveFilter =>
@@ -142,10 +155,34 @@ class PegawaiLoansViewModel extends ChangeNotifier {
     await loadLoans();
   }
 
+  // Angka pelengkap di atas daftar. Kalau gagal, daftar pinjaman tetap tampil.
+  Future<void> loadSummary() async {
+    if (isOfflinePreview) return;
+    Future<T?> attempt<T>(Future<T> request) async {
+      try {
+        return await request;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final (summary, fines, rules) = await (
+      attempt(_staffService.getSummary()),
+      attempt(_staffService.getSubmittedFines()),
+      attempt(_staffService.getLoanRules()),
+    ).wait;
+    if (_disposed) return;
+    _summary = summary ?? _summary;
+    _submittedFineCount = fines?.length ?? _submittedFineCount;
+    if (rules != null) LoanRules.active = rules;
+    notifyListeners();
+  }
+
   Future<void> loadLoans() async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
+    unawaited(loadSummary());
 
     try {
       _loans = await _repository.getActiveLoans(referenceDate: today);

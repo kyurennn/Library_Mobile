@@ -188,6 +188,9 @@ class RoomReservationItem {
   final String? note;
   final String status; // PENDING | APPROVED | REJECTED
   final DateTime? submittedAt;
+  // Pemesan, ditampilkan di halaman petugas
+  final String requesterName;
+  final String requesterCode;
 
   const RoomReservationItem({
     required this.id,
@@ -201,6 +204,8 @@ class RoomReservationItem {
     this.note,
     required this.status,
     this.submittedAt,
+    this.requesterName = 'Anggota',
+    this.requesterCode = '',
   });
 
   factory RoomReservationItem.fromJson(Map<String, dynamic> json) {
@@ -218,6 +223,8 @@ class RoomReservationItem {
       submittedAt: json['submittedAt'] is String
           ? DateTime.tryParse(json['submittedAt'] as String)
           : null,
+      requesterName: json['name'] as String? ?? 'Anggota',
+      requesterCode: json['memberId'] as String? ?? '',
     );
   }
 
