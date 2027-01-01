@@ -121,8 +121,6 @@ class LoanModel {
 
   DateTime? get borrowedDate => _parseDateOnly(borrowedAt);
   DateTime? get dueDate => _parseDateOnly(dueAt);
-  DateTime? get returnedDate =>
-      returnedAt == null ? null : _parseDateOnly(returnedAt!);
 
   // Sisa hari sampai jatuh tempo; angka negatif berarti sudah lewat tenggat
   int? daysUntilDue({DateTime? now}) {

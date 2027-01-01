@@ -7,14 +7,6 @@ class BookService {
 
   final ApiClient _client;
 
-  Future<bool> checkHealth() async {
-    final data = await _client.get(ApiEndpoints.health, requireAuth: false);
-    if (data is Map<String, dynamic>) {
-      return data['status'] == 'ok' && data['database'] == 'up';
-    }
-    return false;
-  }
-
   Future<BookPageResult> getBooks({
     String? search,
     int? categoryId,
