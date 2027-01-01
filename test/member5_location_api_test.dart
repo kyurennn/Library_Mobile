@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -8,10 +10,12 @@ import 'package:http/testing.dart';
 import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/dummy/map_dummy.dart';
+import 'package:library_mobile/data/models/map_model.dart';
 import 'package:library_mobile/data/models/user_model.dart';
 import 'package:library_mobile/data/services/auth_service.dart';
 import 'package:library_mobile/data/services/location_service.dart';
 import 'package:library_mobile/features/user/map/view_models/location_view_model.dart';
+import 'package:library_mobile/features/user/map/widgets/campus_map.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // GPS tiruan: [read] dijalankan setiap aplikasi meminta posisi pertama
@@ -56,6 +60,7 @@ void main() {
   final location = LocationViewModel.instance;
   final requests = <String>[];
   Object? sentZone;
+  Object? libraryJson;
   bool serverBroken = false;
   late ApiClient client;
 
@@ -72,6 +77,7 @@ void main() {
     switch (request.url.path.split('/locations').last) {
       case '/zones':
         return json({
+          'library': ?libraryJson,
           'floors': [
             {
               'zones': [
@@ -134,6 +140,7 @@ void main() {
     location.service = LocationService(client: client);
     requests.clear();
     sentZone = null;
+    libraryJson = null;
     serverBroken = false;
   });
 
@@ -153,6 +160,73 @@ void main() {
     expect(location.zones.single.name, 'Zona Belajar Mandiri');
     expect(location.visiblePeople().single.name, 'Anonim');
     expect(requests, ['GET /locations/zones', 'GET /locations/map']);
+  });
+
+  test('data gedung dan radius mengikuti server', () async {
+    expect(location.library.name, MapDummy.library.name);
+
+    libraryJson = {
+      'name': 'Oplib Baru',
+      'address': 'Gedung Baru Lt. 1 · Jl. Baru',
+      'latitude': -6.9700,
+      'longitude': 107.6300,
+      'radiusMeters': 80,
+    };
+    location.startLive();
+    await idle();
+
+    expect(location.library.name, 'Oplib Baru');
+    expect(location.library.shortAddress, 'Gedung Baru Lt. 1');
+
+    // Titik gedung lama kini berada di luar radius
+    location.startSharing();
+    location.applyCoordinates(-6.97144, 107.63201);
+    expect(location.isOutsideRadius, isTrue);
+    expect(location.statusChipLabel, 'Di luar radius 80m · Tersembunyi');
+
+    // Keluar akun kembali ke data bawaan
+    AuthSession.instance.clear();
+    expect(location.library.name, MapDummy.library.name);
+  });
+
+  testWidgets('kamera peta pindah saat titik gedung dari server datang', (
+    tester,
+  ) async {
+    CampusMap.debugDisableTiles = true;
+    addTearDown(() => CampusMap.debugDisableTiles = false);
+    final controller = MapController();
+    Widget map(MapPlace library) => MaterialApp(
+          home: Scaffold(
+            body: CampusMap(
+              library: library,
+              people: const [],
+              userPoint: null,
+              userZone: null,
+              userLabel: 'Lokasi Anda',
+              gpsStatusLabel: 'GPS Nonaktif',
+              controller: controller,
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(map(MapDummy.library));
+    await tester.pump();
+    await tester.pumpWidget(
+      map(
+        const MapPlace(
+          name: 'Oplib Baru',
+          address: 'Gedung Baru · Jl. Baru',
+          latitude: -6.9700,
+          longitude: 107.6300,
+          radiusMeters: 80,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(controller.camera.center.latitude, closeTo(-6.9700, 0.0001));
+    expect(find.text('Gedung Baru · Radius 80m'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   test('posisi hanya dikirim dari GPS asli dan dihapus saat dimatikan', () async {
@@ -180,6 +254,23 @@ void main() {
     await idle();
     expect(location.isOutsideRadius, isTrue);
     expect(location.activePoint, isNull);
+  });
+
+  test('ganti username tidak mematikan berbagi lokasi', () async {
+    location.startSharing();
+    expect(location.isSharing, isTrue);
+
+    AuthSession.instance.updateUser(
+      const UserModel(
+        id: 1,
+        name: 'dapa',
+        username: 'dapa',
+        email: 'kane@t.id',
+        role: 'MEMBER',
+      ),
+    );
+
+    expect(location.isSharing, isTrue);
   });
 
   test('logout menghapus posisi sebelum sesi dibersihkan', () async {

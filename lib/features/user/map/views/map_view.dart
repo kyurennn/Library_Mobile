@@ -89,7 +89,7 @@ class _MapViewState extends State<MapView> {
   List<LatLng> get _activeRoutePoints {
     if (!_navigating) return const [];
     // Tanpa posisi sendiri, rute dimulai dari titik pusat gedung
-    final start = _location.activePoint ?? MapDummy.libraryCenter;
+    final start = _location.activePoint ?? _location.library.center;
     final end = _targetZone?.point;
     if (end == null || start == end) return const [];
     return [start, end];
@@ -104,7 +104,7 @@ class _MapViewState extends State<MapView> {
   }
 
   void _focusLibrary() {
-    _moveCamera(MapDummy.libraryCenter, zoom: CampusMap.defaultZoom);
+    _moveCamera(_location.library.center, zoom: CampusMap.defaultZoom);
   }
 
   void _toggleMapStyle() {
@@ -152,12 +152,13 @@ class _MapViewState extends State<MapView> {
           'Bagikan lokasimu?',
           style: TextStyle(color: _textPrimary, fontSize: 17, fontWeight: FontWeight.bold),
         ),
-        content: const Text(
+        content: Text(
           'Anggota lain hanya dapat melihat posisimu saat berada di area '
-          'Open Library Telkom University (radius 50m). Jika kamu berada di '
+          '${_location.library.name} (radius ${_location.library.radiusLabel}). '
+          'Jika kamu berada di '
           'luar radius, posisimu otomatis disembunyikan. Kamu juga bisa '
           'memilih tampil anonim dan mematikannya kapan saja.',
-          style: TextStyle(color: _textGrey, height: 1.4),
+          style: const TextStyle(color: _textGrey, height: 1.4),
         ),
         actions: [
           TextButton(
@@ -252,7 +253,8 @@ class _MapViewState extends State<MapView> {
       _focusLibrary();
       _notify(switch (_location.gpsState) {
         GpsTrackingState.outsideRadius =>
-          'Kamu berada di luar radius 50m, sehingga tidak ditampilkan di peta.',
+          'Kamu berada di luar radius ${_location.library.radiusLabel}, '
+              'sehingga tidak ditampilkan di peta.',
         GpsTrackingState.unavailable =>
           'GPS tidak tersedia. Nyalakan lokasi di HP dan izinkan aplikasi ini.',
         GpsTrackingState.off =>
@@ -366,6 +368,7 @@ class _MapViewState extends State<MapView> {
                           _buildFilterRow(),
                           const SizedBox(height: 12),
                           CampusMap(
+                            library: _location.library,
                             people: people,
                             userPoint: _location.activePoint,
                             userZone: _location.myZone,
@@ -429,7 +432,7 @@ class _MapViewState extends State<MapView> {
                       !sharing
                           ? 'Mati. Posisimu tidak terlihat.'
                           : _location.isOutsideRadius
-                              ? 'Di luar radius 50m. Posisimu disembunyikan dari peta.'
+                              ? 'Di luar radius ${_location.library.radiusLabel}. Posisimu disembunyikan dari peta.'
                               : _location.myZone != null
                                   ? 'Aktif di ${_location.myZone!.name}'
                                   : _location.gpsState ==
@@ -635,25 +638,25 @@ class _MapViewState extends State<MapView> {
           },
         ),
         const SizedBox(width: 4),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                MapDummy.libraryName,
+                _location.library.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: const TextStyle(
                   color: _textPrimary,
                   fontSize: 15.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               Text(
-                MapDummy.libraryAddress,
+                _location.library.address,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: _textGrey, fontSize: 11.5),
+                style: const TextStyle(color: _textGrey, fontSize: 11.5),
               ),
             ],
           ),

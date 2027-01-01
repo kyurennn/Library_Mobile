@@ -10,6 +10,7 @@ enum LiveMapStyle { standard, dark }
 
 // Peta live interaktif berbasis OpenStreetMap berpusat di Open Library Telkom University
 class CampusMap extends StatefulWidget {
+  final MapPlace library;
   final List<MapPerson> people;
   final LatLng? userPoint;
   final MapZone? userZone;
@@ -23,6 +24,7 @@ class CampusMap extends StatefulWidget {
 
   const CampusMap({
     super.key,
+    required this.library,
     required this.people,
     required this.userPoint,
     required this.userZone,
@@ -68,6 +70,19 @@ class _CampusMapState extends State<CampusMap>
     )..repeat();
   }
 
+  // Titik gedung dari server bisa datang setelah peta terbuka
+  @override
+  void didUpdateWidget(CampusMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final center = widget.library.center;
+    if (oldWidget.library.center == center) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.controller.move(center, widget.controller.camera.zoom);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _pulse.dispose();
@@ -111,12 +126,12 @@ class _CampusMapState extends State<CampusMap>
           Positioned.fill(
             child: FlutterMap(
               mapController: widget.controller,
-              options: const MapOptions(
-                initialCenter: MapDummy.libraryCenter,
+              options: MapOptions(
+                initialCenter: widget.library.center,
                 initialZoom: CampusMap.defaultZoom,
                 minZoom: CampusMap.minZoom,
                 maxZoom: CampusMap.maxZoom,
-                interactionOptions: InteractionOptions(
+                interactionOptions: const InteractionOptions(
                   flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                 ),
               ),
@@ -127,12 +142,12 @@ class _CampusMapState extends State<CampusMap>
                     userAgentPackageName: 'com.tubes.library_mobile',
                     maxNativeZoom: 19,
                   ),
-                // Area radius geofence Open Library Telkom University (50 meter)
+                // Area radius geofence Open Library Telkom University
                 CircleLayer(
                   circles: [
                     CircleMarker(
-                      point: MapDummy.libraryCenter,
-                      radius: MapDummy.libraryRadiusMeters,
+                      point: widget.library.center,
+                      radius: widget.library.radiusMeters,
                       useRadiusInMeter: true,
                       color: _accent.withValues(alpha: isDark ? 0.14 : 0.12),
                       borderColor: _accent.withValues(alpha: 0.75),
@@ -194,21 +209,22 @@ class _CampusMapState extends State<CampusMap>
                       ),
                     ],
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
+                      const Icon(
                         Icons.local_library_rounded,
                         color: _cyan,
                         size: 14,
                       ),
-                      SizedBox(width: 6),
+                      const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          'Gedung Manterawu · Radius 50m',
+                          '${widget.library.shortAddress} · '
+                          'Radius ${widget.library.radiusLabel}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: const TextStyle(
                             color: _textPrimary,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -265,7 +281,7 @@ class _CampusMapState extends State<CampusMap>
 
   Marker _buildLibraryMarker() {
     return Marker(
-      point: MapDummy.libraryCenter,
+      point: widget.library.center,
       width: 148,
       height: 54,
       child: Column(
@@ -347,7 +363,7 @@ class _CampusMapState extends State<CampusMap>
       final latitude = person.latitude ?? dummyZone?.latitude;
       final longitude = person.longitude ?? dummyZone?.longitude;
       if (latitude == null || longitude == null) continue;
-      if (!MapDummy.isWithinLibraryRadius(LatLng(latitude, longitude))) continue;
+      if (!widget.library.contains(LatLng(latitude, longitude))) continue;
       final index =
           used.update(person.zone, (v) => v + 1, ifAbsent: () => 1) - 1;
       final lngOffset = index * 0.00010 * (index.isEven ? 1 : -1);

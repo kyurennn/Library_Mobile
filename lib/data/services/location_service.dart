@@ -8,15 +8,20 @@ class LocationService {
 
   final ApiClient _client;
 
-  // Daftar zona beserta info lantai untuk tab dan kartu zona
-  Future<List<({MapZone zone, MapFloor floor})>> getZones() async {
+  // Data gedung, serta daftar zona dan info lantai untuk tab dan kartu zona
+  Future<({MapPlace? library, List<({MapZone zone, MapFloor floor})> zones})>
+      getZones() async {
     final data = await _client.get(ApiEndpoints.locationZones)
         as Map<String, dynamic>;
-    return [
-      for (final floor in data['floors'] as List<dynamic>)
-        for (final raw in (floor as Map<String, dynamic>)['zones'] as List)
-          _parseZone(raw as Map<String, dynamic>),
-    ];
+    final library = data['library'] as Map<String, dynamic>?;
+    return (
+      library: library == null ? null : MapPlace.fromJson(library),
+      zones: [
+        for (final floor in data['floors'] as List<dynamic>)
+          for (final raw in (floor as Map<String, dynamic>)['zones'] as List)
+            _parseZone(raw as Map<String, dynamic>),
+      ],
+    );
   }
 
   ({MapZone zone, MapFloor floor}) _parseZone(Map<String, dynamic> json) {
