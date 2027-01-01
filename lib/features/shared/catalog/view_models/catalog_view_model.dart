@@ -270,7 +270,7 @@ class CatalogViewModel extends ChangeNotifier {
   }
 
   // Setiap transaksi dikonfirmasi sendiri oleh server. Jika satu gagal,
-  // pertahankan pelunasan terdahulu dan hentikan permintaan selanjutnya.
+  // pertahankan pengajuan terdahulu dan hentikan permintaan selanjutnya.
   Future<ActionResult> payFines(
     List<BorrowingItem> selected,
     FinePaymentMethod method,
@@ -310,10 +310,11 @@ class CatalogViewModel extends ChangeNotifier {
             updated.status != 'RETURNED' ||
             updated.returnedAt == null ||
             updated.fineAmount != item.fine ||
-            updated.finePaidAt == null ||
-            updated.finePaymentMethod != method) {
+            (updated.fineSubmittedAt ?? updated.finePaidAt) == null ||
+            (updated.fineSubmittedMethod ?? updated.finePaymentMethod) !=
+                method) {
           throw const ApiException(
-            'Pelunasan belum terkonfirmasi. Periksa riwayat pembayaran.',
+            'Pembayaran belum tercatat. Muat ulang daftar denda.',
           );
         }
         _myLoans = [
@@ -321,7 +322,8 @@ class CatalogViewModel extends ChangeNotifier {
         ];
         paid++;
       }
-      return '$paid denda dilunasi melalui ${method.label}.';
+      return 'Pembayaran $paid denda lewat ${method.label} diajukan. '
+          'Tunggu konfirmasi petugas.';
     });
     if (result.success || paid == 0) return result;
     return ActionResult(

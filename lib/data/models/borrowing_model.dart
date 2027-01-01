@@ -12,6 +12,7 @@ enum FineStatus {
   none, // tidak ada denda
   running, // buku belum kembali & sudah lewat batas → denda terus bertambah
   unpaid, // buku sudah kembali terlambat, denda belum dibayar
+  submitted, // pembayaran diajukan, menunggu konfirmasi petugas
   paid, // denda sudah lunas
 }
 
@@ -34,6 +35,7 @@ class BorrowingItem {
 
   // Data pembayaran denda
   DateTime? finePaidDate;
+  final DateTime? fineSubmittedDate;
   String? finePaymentMethod;
 
   final LoanRules? rules;
@@ -56,6 +58,7 @@ class BorrowingItem {
     this.serverFine,
     this.serverLateDays,
     this.finePaidDate,
+    this.fineSubmittedDate,
     this.finePaymentMethod,
   });
 
@@ -80,7 +83,9 @@ class BorrowingItem {
       serverFine: loan.isActive ? loan.fineEstimate : loan.fineAmount,
       serverLateDays: loan.lateDays,
       finePaidDate: loan.finePaidAt,
-      finePaymentMethod: loan.finePaymentMethod?.label,
+      fineSubmittedDate: loan.fineSubmittedAt,
+      finePaymentMethod:
+          (loan.finePaymentMethod ?? loan.fineSubmittedMethod)?.label,
     );
   }
 
@@ -133,15 +138,13 @@ class BorrowingItem {
   FineStatus get fineStatus {
     if (fine == 0) return FineStatus.none;
     if (finePaidDate != null) return FineStatus.paid;
+    if (fineSubmittedDate != null) return FineStatus.submitted;
     if (returnDate == null) return FineStatus.running;
     return FineStatus.unpaid;
   }
 
-  // Denda yang masih harus dibayar (berjalan + belum dibayar)
-  int get outstandingFine =>
-      fineStatus == FineStatus.running || fineStatus == FineStatus.unpaid
-      ? fine
-      : 0;
+  // Denda yang belum lunas, termasuk yang masih menunggu konfirmasi petugas
+  int get outstandingFine => fineStatus == FineStatus.paid ? 0 : fine;
 
   // Konversi ke SampleModel untuk diteruskan ke halaman Detail
   SampleModel toSampleModel() {

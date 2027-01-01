@@ -175,10 +175,12 @@ void main() {
     await page(const FinePage());
     await tap('Bayar Sekarang');
     await tap('QRIS');
-    await tap('Catat pelunasan Rp 2.000');
-    expect(vm.outstandingFine, 0);
+    await tap('Ajukan pembayaran Rp 2.000');
+    // Denda baru lunas setelah petugas mengonfirmasi
+    expect(vm.outstandingFine, 2000);
     await tester.runAsync(vm.refresh);
-    await tap('Riwayat');
+    await settle();
+    expect(find.text('Menunggu Konfirmasi'), findsWidgets);
     expect(find.textContaining('via QRIS'), findsWidgets);
     await page(const ReadingHistoryView());
     expect(find.text('000 Riwayat $tag'), findsOneWidget);
