@@ -156,8 +156,10 @@ class _MapViewState extends State<MapView> {
           'Anggota lain hanya dapat melihat posisimu saat berada di area '
           '${_location.library.name} (radius ${_location.library.radiusLabel}). '
           'Jika kamu berada di '
-          'luar radius, posisimu otomatis disembunyikan. Kamu juga bisa '
-          'memilih tampil anonim dan mematikannya kapan saja.',
+          'luar radius, posisimu otomatis disembunyikan. Posisimu terus '
+          'dikirim selama aplikasi terbuka, termasuk saat membuka halaman '
+          'lain. Kamu juga bisa memilih tampil anonim untuk selain teman dan '
+          'mematikannya kapan saja.',
           style: const TextStyle(color: _textGrey, height: 1.4),
         ),
         actions: [
@@ -949,11 +951,7 @@ class _MapViewState extends State<MapView> {
           child: Column(
             children: [
               FriendAvatar(
-                friend: MapFriend(
-                  name: person.name,
-                  location: person.zone,
-                  avatarAsset: person.avatarAsset,
-                ),
+                friend: person.toMapFriend(),
                 size: 56,
                 showOnline: true,
               ),

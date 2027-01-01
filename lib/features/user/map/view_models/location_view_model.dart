@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
@@ -38,6 +38,9 @@ class LocationViewModel extends ChangeNotifier {
   // Jeda pembaruan posisi dan daftar anggota saat peta terbuka
   static const Duration refreshInterval = Duration(seconds: 4);
 
+  // Jeda pengiriman posisi saat anggota sedang di halaman lain
+  static const Duration shareInterval = Duration(seconds: 15);
+
   // Jeda sebelum GPS yang gagal dibaca dicoba lagi
   static const Duration gpsRetryDelay = Duration(seconds: 30);
 
@@ -61,6 +64,8 @@ class LocationViewModel extends ChangeNotifier {
   List<MapPerson> _serverPeople = const [];
   String? _errorMessage;
   Timer? _timer;
+  bool _mapOpen = false;
+  AppLifecycleListener? _lifecycle;
   Future<void> _queue = Future.value();
   int _pendingSyncs = 0;
   int _session = 0;
@@ -153,25 +158,55 @@ class LocationViewModel extends ChangeNotifier {
 
   // Dipanggil saat halaman peta dibuka
   void startLive() {
+    _mapOpen = true;
+    _lifecycle ??= AppLifecycleListener(
+      onPause: _pause,
+      onResume: () => _resume(askPermission: false),
+    );
+    _resume();
+  }
+
+  // Dipanggil saat halaman peta ditutup. Kalau anggota sedang berbagi lokasi,
+  // posisinya tetap dikirim supaya teman masih bisa melihatnya.
+  void stopLive() {
+    _mapOpen = false;
+    if (isOnline && _sharing) {
+      _startTimer();
+    } else {
+      _pause();
+    }
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(
+      _mapOpen ? refreshInterval : shareInterval,
+      (_) => _requestSync(),
+    );
+  }
+
+  void _resume({bool askPermission = true}) {
+    if (!_mapOpen && !_sharing) return;
     // Zona pilihan sendiri di mode offline tidak perlu ditimpa GPS
     if (_sharing &&
         !disableDeviceGps &&
+        _positionSub == null &&
         _gpsState != GpsTrackingState.simulated) {
-      unawaited(_startGpsTracking());
+      unawaited(_startGpsTracking(askPermission: askPermission));
     }
     if (!isOnline) return;
-    _timer?.cancel();
-    _timer = Timer.periodic(refreshInterval, (_) => _requestSync());
+    _startTimer();
     _requestSync();
   }
 
-  // Dipanggil saat halaman peta ditutup: berhenti membaca dan mengirim posisi
-  void stopLive() {
+  // Aplikasi ditinggalkan: berhenti membaca GPS dan hapus posisi di server
+  void _pause() {
     _timer?.cancel();
     _timer = null;
     _stopGpsStream();
     if (!isOnline || !_sharing) return;
-    // Anggota bisa sudah pindah saat peta dibuka lagi, jadi titik lama dibuang
+    _deleteFromServer();
+    // Anggota bisa sudah pindah saat kembali, jadi titik lama dibuang
     _devicePoint = null;
     _serverPoint = null;
     _myZone = null;
@@ -214,15 +249,17 @@ class LocationViewModel extends ChangeNotifier {
           zone: _manualZone,
         );
         if (session != _session) return;
-        // Peta bisa ditutup selagi jawaban ini ditunggu
+        // Aplikasi bisa ditinggalkan selagi jawaban ini ditunggu
         if (_sharing && _devicePoint != null) _applyServerResult(result);
       }
 
-      final people = await service.getMap(
-        friendsOnly: _filter == VisibilityFilter.friends,
-      );
-      if (session != _session) return;
-      _serverPeople = people;
+      if (_mapOpen) {
+        final people = await service.getMap(
+          friendsOnly: _filter == VisibilityFilter.friends,
+        );
+        if (session != _session) return;
+        _serverPeople = people;
+      }
       _errorMessage = null;
     } catch (error) {
       // Semua kesalahan berhenti di sini, kalau lolos antreannya ikut macet
@@ -359,7 +396,7 @@ class LocationViewModel extends ChangeNotifier {
   Future<void> _startGpsTracking({bool askPermission = true}) async {
     _stopGpsStream();
     final run = _gpsRun;
-    // Peta bisa ditutup atau berbagi dimatikan di sela setiap await
+    // Aplikasi bisa ditinggalkan atau berbagi dimatikan di sela setiap await
     bool cancelled() => run != _gpsRun;
 
     try {
@@ -471,7 +508,7 @@ class LocationViewModel extends ChangeNotifier {
       _myZone = null;
       _gpsState = GpsTrackingState.unavailable;
       if (!stillFailing) _deleteFromServer();
-      // GPS atau izinnya bisa dinyalakan belakangan selagi peta masih terbuka
+      // GPS atau izinnya bisa dinyalakan belakangan selagi aplikasi masih terbuka
       _gpsRetry?.cancel();
       _gpsRetry = Timer(
         gpsRetryDelay,
@@ -545,6 +582,7 @@ class LocationViewModel extends ChangeNotifier {
     _stopGpsStream();
     _timer?.cancel();
     _timer = null;
+    _mapOpen = false;
     _session++;
     _pendingSyncs = 0;
     _queue = Future.value();

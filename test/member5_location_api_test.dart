@@ -118,6 +118,25 @@ void main() {
     }
   }
 
+  void lifecycle(List<AppLifecycleState> states) => states.forEach(
+        TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged,
+      );
+  void leaveApp() => lifecycle([
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]);
+  void returnToApp() => lifecycle([
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]);
+
+  // Antrean permintaan harus dibuat di dalam waktu tiruan milik testWidgets
+  void restartInTestZone() => location
+    ..reset()
+    ..syncAccount();
+
   Future<void> idle() => Future<void>.delayed(const Duration(milliseconds: 20));
 
   setUp(() {
@@ -293,19 +312,63 @@ void main() {
     expect(location.visiblePeople(), hasLength(1));
   });
 
-  test('membuka peta lagi tidak mengirim posisi yang lama', () async {
+  test('kembali ke aplikasi tidak mengirim posisi yang lama', () async {
     location.startLive();
     location.startSharing();
     location.applyCoordinates(-6.97144, 107.63201);
     await idle();
     expect(location.activePoint, isNotNull);
 
+    leaveApp();
+    await idle();
+    expect(requests.last, 'DELETE /locations/me');
+    requests.clear();
+    returnToApp();
+    await idle();
+    expect(requests, ['GET /locations/map']);
+    expect(location.activePoint, isNull);
+  });
+
+  test('posisi tetap dikirim setelah peta ditutup', () async {
+    location.startLive();
+    location.startSharing();
+    location.applyCoordinates(-6.97144, 107.63201);
+    await idle();
+
     location.stopLive();
     requests.clear();
-    location.startLive();
+    // Pindah keluar radius langsung dikabarkan, tanpa memuat daftar anggota
+    location.applyCoordinates(-6.9700, 107.63201);
     await idle();
-    expect(requests, isNot(contains('PUT /locations/me')));
-    expect(location.activePoint, isNull);
+    expect(requests, ['PUT /locations/me']);
+    expect(location.isSharing, isTrue);
+  });
+
+  testWidgets('di halaman lain posisi dikirim berkala', (tester) async {
+    restartInTestZone();
+    location.startLive();
+    location.startSharing();
+    location.applyCoordinates(-6.97144, 107.63201);
+    await tester.pump();
+    expect(requests, contains('PUT /locations/me'));
+    location.stopLive();
+    requests.clear();
+
+    await tester.pump(LocationViewModel.shareInterval);
+    expect(requests, ['PUT /locations/me']);
+    location.reset();
+  });
+
+  testWidgets('peta ditutup tanpa berbagi lokasi menghentikan pembaruan', (tester) async {
+    restartInTestZone();
+    location.startLive();
+    await tester.pump();
+    expect(requests, contains('GET /locations/map'));
+    location.stopLive();
+    requests.clear();
+
+    await tester.pump(LocationViewModel.shareInterval * 2);
+    expect(requests, isEmpty);
   });
 
   test('check-in manual lepas setelah anggota pindah zona', () async {
@@ -334,7 +397,7 @@ void main() {
     setUp(() => LocationViewModel.disableDeviceGps = false);
     tearDown(() => GeolocatorPlatform.instance = original);
 
-    test('tidak ikut menyala kalau peta ditutup selagi mencari sinyal', () async {
+    test('tidak ikut menyala kalau aplikasi ditinggalkan selagi mencari sinyal', () async {
       final signal = Completer<Position>();
       final gps = _FakeGps(() => signal.future);
       GeolocatorPlatform.instance = gps;
@@ -342,12 +405,15 @@ void main() {
       location.startLive();
       location.startSharing();
       await idle();
-      location.stopLive();
+      leaveApp();
       signal.complete(_inLibrary());
       await idle();
 
       expect(gps.stream.hasListener, isFalse);
       expect(requests, isNot(contains('PUT /locations/me')));
+      returnToApp();
+      await idle();
+      expect(gps.stream.hasListener, isTrue);
     });
 
     testWidgets('dicoba lagi setelah gagal membaca posisi', (tester) async {

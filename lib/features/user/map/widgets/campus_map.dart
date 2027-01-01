@@ -389,11 +389,7 @@ class _CampusMapState extends State<CampusMap>
                   ],
                 ),
                 child: FriendAvatar(
-                  friend: MapFriend(
-                    name: person.name,
-                    location: person.zone,
-                    avatarAsset: person.avatarAsset,
-                  ),
+                  friend: person.toMapFriend(),
                   size: 38,
                   showOnline: true,
                 ),

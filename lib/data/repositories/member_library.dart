@@ -164,7 +164,8 @@ class MemberLibrary extends ValueNotifier<int> {
     }
   }
 
-  Future<void> loadFriends() async {
+  // silent dipakai penyegaran berkala: kalau gagal, daftar lama tetap tampil
+  Future<void> loadFriends({bool silent = false}) async {
     if (!_online) return;
     final version = ++_friendsVersion;
     try {
@@ -178,6 +179,7 @@ class MemberLibrary extends ValueNotifier<int> {
       friendsLoaded = true;
     } catch (_) {
       if (version != _friendsVersion) return;
+      if (silent && friendsLoaded) return;
       friendsError = 'Daftar teman gagal dimuat.';
     }
     _changed();

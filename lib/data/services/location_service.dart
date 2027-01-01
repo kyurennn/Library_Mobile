@@ -1,6 +1,7 @@
 import 'package:library_mobile/core/constants/api_endpoints.dart';
 import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/data/models/map_model.dart';
+import 'package:library_mobile/data/models/server_image_url.dart';
 
 // Akses endpoint Live Map (/api/locations)
 class LocationService {
@@ -75,6 +76,7 @@ class LocationService {
           name: raw['name'] as String,
           zone: raw['zone'] as String,
           isFriend: raw['isFriend'] as bool,
+          avatarUrl: serverImageUrl(raw['avatarUrl']),
           latitude: (raw['latitude'] as num).toDouble(),
           longitude: (raw['longitude'] as num).toDouble(),
         ),

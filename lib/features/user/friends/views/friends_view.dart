@@ -27,11 +27,15 @@ class _FriendsViewState extends State<FriendsView>
   static const Color _textGrey = AppColors.textSecondary;
   static const Color _red = AppColors.danger;
 
+  // Jeda pembaruan status online dan zona teman
+  static const _refreshInterval = Duration(seconds: 15);
+
   late final TabController _tabController;
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
   final _library = MemberLibrary.instance;
   Timer? _debounce;
+  Timer? _refresh;
   List<FriendModel> _results = [];
   String? _searchError;
   bool _busy = false;
@@ -81,6 +85,13 @@ class _FriendsViewState extends State<FriendsView>
   void initState() {
     super.initState();
     _library.loadFriends();
+    _refresh = Timer.periodic(_refreshInterval, (_) {
+      // Tidak perlu meminta data selama aplikasinya di latar belakang
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == null || state == AppLifecycleState.resumed) {
+        _library.loadFriends(silent: true);
+      }
+    });
     final safeIndex = widget.initialTab.clamp(0, 2);
     _tabController = TabController(
       length: 3,
@@ -92,6 +103,7 @@ class _FriendsViewState extends State<FriendsView>
   @override
   void dispose() {
     _debounce?.cancel();
+    _refresh?.cancel();
     _tabController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -266,6 +278,18 @@ class _FriendsViewState extends State<FriendsView>
                           : friend.memberCode,
                       style: const TextStyle(color: _textGrey, fontSize: 12),
                     ),
+                    if (friend.isOnline)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 2),
+                        child: Text(
+                          'Online',
+                          style: TextStyle(
+                            color: AppColors.success,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                     if (friend.zone.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Row(
