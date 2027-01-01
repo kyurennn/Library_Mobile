@@ -44,7 +44,7 @@ void main() {
     expect(book.availableCopies, 3);
     expect(book.isAvailable, isTrue);
     expect(book.fullLocation, 'Rak B-12, Lantai 2 (Fiksi Indonesia)');
-    expect(book.resolvedCover, 'assets/images/Books/laskarPelangi.jpg');
+    expect(book.resolvedCover, isNull);
   });
 
   test('BookService & LoanService mengirim header Bearer dan parsing hasil', () async {

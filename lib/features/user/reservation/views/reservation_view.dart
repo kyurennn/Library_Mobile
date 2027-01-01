@@ -314,6 +314,8 @@ class _ReservationViewState extends State<ReservationView> {
             context,
             roomService: _roomService,
             authSession: _session,
+            clock: widget.clock,
+            onChanged: _isOffline ? null : _loadRooms,
           ),
           icon: const Icon(Icons.history, color: AppColors.primary, size: 17),
           label: const Text(

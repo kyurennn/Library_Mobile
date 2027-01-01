@@ -1,3 +1,4 @@
+import 'package:library_mobile/data/models/server_image_url.dart';
 class EventItem {
   final int? id;
   final String month;
@@ -69,8 +70,7 @@ class EventItem {
           : summaryParts.join(' • '),
       headline: title,
       publishedDate: dateLabel.isNotEmpty ? dateLabel : null,
-      imageAsset: _assetForKey(json['imageKey'] as String?),
-      imageUrl: (imageUrl != null && imageUrl.isNotEmpty) ? imageUrl : null,
+      imageUrl: serverImageUrl(imageUrl),
       badge: badge,
       meta: meta,
       paragraphs: paragraphs,
@@ -88,13 +88,4 @@ class EventItem {
     return ('INFO', '--');
   }
 
-  static String? _assetForKey(String? key) {
-    if (key == null || key.trim().isEmpty) return null;
-    switch (key.trim().toLowerCase()) {
-      case 'news1':
-        return 'assets/images/Events/muringkak.png';
-      default:
-        return null;
-    }
-  }
 }

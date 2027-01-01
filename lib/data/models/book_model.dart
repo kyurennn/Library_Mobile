@@ -1,3 +1,4 @@
+import 'package:library_mobile/data/models/server_image_url.dart';
 import 'package:library_mobile/data/models/sample_model.dart';
 
 class CategoryModel {
@@ -17,6 +18,7 @@ class CategoryModel {
 class BookModel {
   final int id;
   final String title;
+  final bool hasEbook;
   final String author;
   final String? isbn;
   final int categoryId;
@@ -40,6 +42,7 @@ class BookModel {
   const BookModel({
     required this.id,
     required this.title,
+    this.hasEbook = false,
     required this.author,
     this.isbn,
     required this.categoryId,
@@ -70,29 +73,12 @@ class BookModel {
     return shelf;
   }
 
-  // Fallback cover lokal memakai coverKey jika coverUrl dari server kosong
-  static const Map<String, String> _localCoverByKey = {
-    'LP': 'assets/images/Books/laskarPelangi.jpg',
-    'BM': 'assets/images/Books/Book cover Bumi Manusia.png',
-    'N5M': 'assets/images/Books/Book cover (1).png',
-    'AH': 'assets/images/Books/Book cover Atomic habtis.png',
-    'ARW': 'assets/images/Books/ARW.jpg',
-    'DTL': 'assets/images/Books/DTL.jpg',
-    'MRI': 'assets/images/Books/MRI.jpg',
-    'surrounded': 'assets/images/Books/surrounded.jpg',
-  };
-
-  static String? resolveCover(String? key, String? url) {
-    final source = url?.trim();
-    if (source != null && source.isNotEmpty) return source;
-    return _localCoverByKey[key?.trim()];
-  }
-
-  String? get resolvedCover => resolveCover(coverKey, coverUrl);
+  String? get resolvedCover => coverUrl;
 
   BookModel copyWith({
     int? id,
     String? title,
+    bool? hasEbook,
     String? author,
     String? isbn,
     int? categoryId,
@@ -116,6 +102,7 @@ class BookModel {
     return BookModel(
       id: id ?? this.id,
       title: title ?? this.title,
+      hasEbook: hasEbook ?? this.hasEbook,
       author: author ?? this.author,
       isbn: isbn ?? this.isbn,
       categoryId: categoryId ?? this.categoryId,
@@ -145,6 +132,7 @@ class BookModel {
     return BookModel(
       id: (json['id'] as num?)?.toInt() ?? 0,
       title: json['title'] as String? ?? '',
+      hasEbook: json['hasEbook'] as bool? ?? false,
       author: json['author'] as String? ?? 'Penulis Tidak Diketahui',
       isbn: json['isbn'] as String?,
       categoryId: (category?['id'] as num?)?.toInt() ?? 0,
@@ -163,7 +151,7 @@ class BookModel {
       featured: json['featured'] as bool? ?? false,
       coverType: cover?['type'] as String? ?? 'IMAGE',
       coverKey: cover?['key'] as String?,
-      coverUrl: cover?['url'] as String?,
+      coverUrl: serverImageUrl(json['coverUrl']) ?? serverImageUrl(cover?['url']),
     );
   }
 

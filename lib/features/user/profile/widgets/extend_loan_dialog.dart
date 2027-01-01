@@ -24,7 +24,7 @@ Future<void> confirmExtendLoan(BuildContext context, BorrowingItem item) async {
         ),
       ),
       content: Text(
-        'Perpanjang "${item.title}" selama ${BorrowingItem.extendDays} hari?\n\n'
+        'Perpanjang "${item.title}" selama ${item.rules!.renewalDays} hari?\n\n'
         'Batas kembali baru: ${AppFormatters.formatDate(item.extendedDueDate)}',
         style: const TextStyle(color: AppColors.textSecondary, height: 1.4),
       ),

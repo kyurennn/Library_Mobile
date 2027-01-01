@@ -41,6 +41,8 @@ dependencies:
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
   geolocator: ^14.2.0
+  pdfx: ^2.11.1
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:

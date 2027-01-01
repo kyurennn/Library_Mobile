@@ -10,6 +10,7 @@ import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
+import 'package:library_mobile/features/user/ebook/views/ebook_reader_view.dart';
 import 'package:provider/provider.dart';
 
 // Halaman detail buku beserta info stok dan aksi peminjaman
@@ -17,8 +18,14 @@ class DetailView extends StatefulWidget {
   final BookModel? bookModel;
   // Masih diterima supaya kompatibel dengan halaman lama yang mengirim SampleModel
   final SampleModel? book;
+  final Widget Function(BookModel book)? ebookReaderBuilder;
 
-  const DetailView({super.key, this.bookModel, this.book});
+  const DetailView({
+    super.key,
+    this.bookModel,
+    this.book,
+    this.ebookReaderBuilder,
+  });
 
   @override
   State<DetailView> createState() => _DetailViewState();
@@ -101,10 +108,12 @@ class _DetailViewState extends State<DetailView> {
     );
   }
 
-  // Lembar konfirmasi pinjam dengan pilihan durasi 7, 14, atau 21 hari
+  // Lembar konfirmasi pinjam dengan pilihan durasi dari server
   void _showBorrowSheet(BookModel book, CatalogViewModel vm) {
     FocusManager.instance.primaryFocus?.unfocus();
-    int selectedDays = 14;
+    final rules = vm.rules;
+    if (rules == null) return;
+    int selectedDays = rules.defaultDuration;
 
     showModalBottomSheet<void>(
       context: context,
@@ -183,7 +192,7 @@ class _DetailViewState extends State<DetailView> {
                         const SizedBox(height: 8),
                         _sheetInfoRow(
                           'Kuota pinjaman kamu',
-                          '${vm.activeLoanCount}/${CatalogViewModel.maxActiveLoans} aktif',
+                          '${vm.activeLoanCount}/${vm.maxActiveLoans} aktif',
                         ),
                         const SizedBox(height: 8),
                         _sheetInfoRow(
@@ -205,12 +214,12 @@ class _DetailViewState extends State<DetailView> {
                   ),
                   const SizedBox(height: 10),
                   Row(
-                    children: CatalogViewModel.allowedDurations.map((days) {
+                    children: rules.durations.map((days) {
                       final active = selectedDays == days;
                       return Expanded(
                         child: Padding(
                           padding: EdgeInsets.only(
-                            right: days == CatalogViewModel.allowedDurations.last
+                            right: days == rules.durations.last
                                 ? 0
                                 : 8,
                           ),
@@ -251,9 +260,9 @@ class _DetailViewState extends State<DetailView> {
                     }).toList(),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Keterlambatan pengembalian dikenakan denda Rp 1.000/hari.',
-                    style: TextStyle(color: _subGrey, fontSize: 11.5),
+                  Text(
+                    'Keterlambatan pengembalian dikenakan denda ${AppFormatters.formatCurrency(rules.finePerDay)}/hari.',
+                    style: const TextStyle(color: _subGrey, fontSize: 11.5),
                   ),
                   const SizedBox(height: 18),
                   Row(
@@ -851,12 +860,17 @@ class _DetailViewState extends State<DetailView> {
       buttonLabel = 'Stok Sedang Habis';
       buttonIcon = Icons.hourglass_disabled_rounded;
       helperNote = 'Buku ini belum dapat dipinjam.';
+    } else if (vm.rules == null) {
+      buttonLabel = 'Muat ulang aturan pinjam';
+      buttonIcon = Icons.refresh;
+      helperNote = CatalogViewModel.missingRules;
+      if (!vm.isLoading) onPressed = vm.refresh;
     } else if (limitReached) {
       buttonLabel =
-          'Batas ${CatalogViewModel.maxActiveLoans} Pinjaman Tercapai';
+          'Batas ${vm.maxActiveLoans} Pinjaman Tercapai';
       buttonIcon = Icons.block_rounded;
       helperNote =
-          'Kamu sedang meminjam ${vm.activeLoanCount}/${CatalogViewModel.maxActiveLoans} buku aktif.';
+          'Kamu sedang meminjam ${vm.activeLoanCount}/${vm.maxActiveLoans} buku aktif.';
     } else {
       buttonLabel = 'Ajukan Peminjaman';
       if (vm.isUsingFallback) helperNote = CatalogViewModel.offlineMessage;
@@ -899,6 +913,10 @@ class _DetailViewState extends State<DetailView> {
             style: const TextStyle(color: _textGrey, fontSize: 12, height: 1.4),
           ),
         ],
+        if (book.hasEbook) ...[
+          const SizedBox(height: 12),
+          _buildReadEbookAction(book, vm),
+        ],
         const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,
@@ -919,6 +937,53 @@ class _DetailViewState extends State<DetailView> {
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildReadEbookAction(BookModel book, CatalogViewModel vm) {
+    final canReadOnline = !vm.isUsingFallback;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: canReadOnline
+                ? () {
+                    final reader =
+                        widget.ebookReaderBuilder?.call(book) ??
+                        EbookReaderView(book: book);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => reader),
+                    );
+                  }
+                : null,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+              backgroundColor: canReadOnline ? _chipBg : AppColors.subtleAlt,
+              foregroundColor: _cyan,
+              disabledForegroundColor: _textGrey,
+              side: BorderSide(color: canReadOnline ? _cyan : _cardBorder),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.auto_stories_rounded, size: 20),
+            label: const Text(
+              'Baca E-book',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          canReadOnline
+              ? 'Bisa dibaca langsung tanpa meminjam buku fisik.'
+              : 'E-book memerlukan koneksi ke server.',
+          style: const TextStyle(color: _textGrey, fontSize: 12, height: 1.4),
         ),
       ],
     );

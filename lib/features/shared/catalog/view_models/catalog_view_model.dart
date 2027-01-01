@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:library_mobile/data/models/loan_rules.dart';
+
 
 import 'package:flutter/foundation.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
@@ -31,8 +33,11 @@ class CatalogViewModel extends ChangeNotifier {
 
   final BookRepository _repository;
 
-  static const int maxActiveLoans = 3;
-  static const List<int> allowedDurations = [7, 14, 21];
+  LoanRules? _rules;
+  LoanRules? get rules => _rules;
+  int get maxActiveLoans => _rules?.maxActiveLoans ?? 0;
+  List<int> get allowedDurations => _rules?.durations ?? const [];
+  static const missingRules = 'Aturan pinjam belum tersedia. Muat ulang katalog.';
   static const List<String> sortOptions = [
     'Judul A-Z',
     'Terbaru',
@@ -53,6 +58,7 @@ class CatalogViewModel extends ChangeNotifier {
     reset();
     final demo = OfflineLibrary();
     _offline = demo;
+    _rules = LoanRules.active = LoanRules.offline;
     _books = demo.books;
     _categories = demo.categories;
     _myLoans = demo.loans;
@@ -92,7 +98,7 @@ class CatalogViewModel extends ChangeNotifier {
   bool get onlyAvailable => _onlyAvailable;
 
   int get activeLoanCount => activeLoans.length;
-  bool get isLoanLimitReached => activeLoanCount >= maxActiveLoans;
+  bool get isLoanLimitReached => _rules != null && activeLoanCount >= maxActiveLoans;
   int get activeFilterCount =>
       (_onlyAvailable ? 1 : 0) + (_selectedSort != 'Judul A-Z' ? 1 : 0);
 
@@ -242,7 +248,7 @@ class CatalogViewModel extends ChangeNotifier {
         local.dueDate = local.extendedDueDate;
         local.extendCount++;
         _myLoans = demo.loans;
-        return 'Pinjaman diperpanjang 7 hari (simulasi offline).';
+        return 'Pinjaman diperpanjang ${item.rules!.renewalDays} hari (simulasi offline).';
       }
       final session = _generation;
       final updated = await _repository.extendLoan(item.id);
@@ -343,7 +349,7 @@ class CatalogViewModel extends ChangeNotifier {
     final booksById = {for (final book in _books) book.id: book};
     return [
       for (final loan in _myLoans)
-        BorrowingItem.fromLoan(loan, booksById[loan.bookId]),
+        BorrowingItem.fromLoan(loan, booksById[loan.bookId], rules: _rules),
     ];
   }
 
@@ -455,6 +461,7 @@ class CatalogViewModel extends ChangeNotifier {
     _reservations = const [];
     _reservationError = null;
     _offline = null;
+    _rules = LoanRules.active = null;
     _generation++;
     _isLoading = false;
     _isSubmitting = false;
@@ -487,6 +494,7 @@ class CatalogViewModel extends ChangeNotifier {
     try {
       final snapshot = await _repository.fetchLibrarySnapshot();
       if (session != _generation) return;
+      _rules = LoanRules.active = snapshot.rules;
       _books = snapshot.books;
       _categories = snapshot.categories;
       _reservations = snapshot.reservations;
@@ -530,10 +538,10 @@ class CatalogViewModel extends ChangeNotifier {
     }
   }
 
-  // Validasi stok, pinjaman ganda, dan batas 3 buku aktif sebelum kirim ke server
+  // Validasi stok, pinjaman ganda, dan batas buku aktif sebelum kirim ke server
   Future<ActionResult> borrowBook({
     required BookModel book,
-    int durationDays = 14,
+    int? durationDays,
   }) async {
     if (_isSubmitting || _isLoading || !_hasLoaded) {
       return const ActionResult(
@@ -541,10 +549,13 @@ class CatalogViewModel extends ChangeNotifier {
         message: 'Tunggu hingga data peminjaman berhasil dimuat.',
       );
     }
+    final policy = _rules;
+    if (policy == null) return const ActionResult(success: false, message: missingRules);
+    durationDays ??= policy.defaultDuration;
     if (!allowedDurations.contains(durationDays)) {
-      return const ActionResult(
+      return ActionResult(
         success: false,
-        message: 'Lama peminjaman harus 7, 14, atau 21 hari.',
+        message: 'Pilihan lama peminjaman: ${allowedDurations.join(', ')} hari.',
       );
     }
     final current = findBookById(book.id);
@@ -568,7 +579,7 @@ class CatalogViewModel extends ChangeNotifier {
       );
     }
     if (isLoanLimitReached) {
-      return const ActionResult(
+      return ActionResult(
         success: false,
         message:
             'Batas maksimal $maxActiveLoans peminjaman aktif telah tercapai.',

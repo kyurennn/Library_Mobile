@@ -1,3 +1,4 @@
+import 'package:library_mobile/data/models/loan_rules.dart';
 // Model data peminjaman buku & denda keterlambatan
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
@@ -35,13 +36,12 @@ class BorrowingItem {
   DateTime? finePaidDate;
   String? finePaymentMethod;
 
-  static const int loanDays = 14; // Masa pinjam standar
-  static const int maxExtend = 1; // Maksimal perpanjangan
-  static const int extendDays = 7; // Lama tiap perpanjangan
-  static const int finePerDay = 1000; // Denda per hari keterlambatan
+  final LoanRules? rules;
+  static int get finePerDay => (LoanRules.active ?? LoanRules.offline).finePerDay;
 
   BorrowingItem({
     required this.id,
+    this.rules = LoanRules.offline,
     this.bookId,
     this.hasOtherReservation = false,
     required this.title,
@@ -59,10 +59,11 @@ class BorrowingItem {
     this.finePaymentMethod,
   });
 
-  factory BorrowingItem.fromLoan(LoanModel loan, BookModel? book) {
+  factory BorrowingItem.fromLoan(LoanModel loan, BookModel? book, {LoanRules? rules = LoanRules.offline}) {
     final summary = loan.book;
     return BorrowingItem(
       id: loan.id,
+      rules: rules,
       bookId: loan.bookId,
       extendCount: loan.renewalCount,
       hasOtherReservation: loan.hasOtherReservation,
@@ -111,10 +112,10 @@ class BorrowingItem {
 
   bool get canExtend =>
       status == BorrowStatus.active &&
-      extendCount < maxExtend &&
+      rules != null && extendCount < rules!.maxRenewals &&
       !hasOtherReservation;
 
-  DateTime get extendedDueDate => dueDate.add(const Duration(days: extendDays));
+  DateTime get extendedDueDate => dueDate.add(Duration(days: rules!.renewalDays));
 
   // ---------- Denda ----------
 
@@ -127,7 +128,7 @@ class BorrowingItem {
     return diff > 0 ? diff : 0;
   }
 
-  int get fine => serverFine ?? lateDays * finePerDay;
+  int get fine => serverFine ?? lateDays * (rules?.finePerDay ?? 0);
 
   FineStatus get fineStatus {
     if (fine == 0) return FineStatus.none;
