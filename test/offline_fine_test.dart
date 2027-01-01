@@ -203,7 +203,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(
           find.text(
-            single ? 'Catat pelunasan Rp 2.000' : 'Catat pelunasan Rp 4.000',
+            single ? 'Ajukan pembayaran Rp 2.000' : 'Ajukan pembayaran Rp 4.000',
           ),
         );
         await tester.pump();

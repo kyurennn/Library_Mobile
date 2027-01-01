@@ -89,6 +89,8 @@ class LoanModel {
   final int fineEstimate;
   final DateTime? finePaidAt;
   final FinePaymentMethod? finePaymentMethod;
+  final DateTime? fineSubmittedAt;
+  final FinePaymentMethod? fineSubmittedMethod;
   final int renewalCount;
   final bool hasOtherReservation;
 
@@ -109,11 +111,14 @@ class LoanModel {
     required this.fineEstimate,
     this.finePaidAt,
     this.finePaymentMethod,
+    this.fineSubmittedAt,
+    this.fineSubmittedMethod,
     this.renewalCount = 0,
     this.hasOtherReservation = false,
   });
 
   bool get isActive => status == 'ACTIVE';
+  bool get isFineSubmitted => fineSubmittedAt != null && finePaidAt == null;
   bool get isOverdue => isActive && effectiveLateDays() > 0;
 
   static int get defaultDueSoonDays => (LoanRules.active ?? LoanRules.offline).dueSoonDays;
@@ -121,8 +126,6 @@ class LoanModel {
 
   DateTime? get borrowedDate => _parseDateOnly(borrowedAt);
   DateTime? get dueDate => _parseDateOnly(dueAt);
-  DateTime? get returnedDate =>
-      returnedAt == null ? null : _parseDateOnly(returnedAt!);
 
   // Sisa hari sampai jatuh tempo; angka negatif berarti sudah lewat tenggat
   int? daysUntilDue({DateTime? now}) {
@@ -170,6 +173,9 @@ class LoanModel {
     return LoanModel(
       finePaidAt: DateTime.tryParse(json['finePaidAt'] as String? ?? '')?.toLocal(),
       finePaymentMethod: FinePaymentMethod.parse(json['finePaymentMethod']),
+      fineSubmittedAt:
+          DateTime.tryParse(json['fineSubmittedAt'] as String? ?? '')?.toLocal(),
+      fineSubmittedMethod: FinePaymentMethod.parse(json['fineSubmittedMethod']),
       renewalCount: (json['renewalCount'] as num?)?.toInt() ?? 0,
       hasOtherReservation: json['hasOtherReservation'] == true,
       id: (json['id'] as num?)?.toInt() ?? 0,

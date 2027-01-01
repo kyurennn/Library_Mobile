@@ -113,28 +113,6 @@ class FriendDummy {
     changes.value++;
   }
 
-  // Kembalikan pesan hasil agar UI bisa menampilkan konfirmasi langsung.
-  static String addByQuery(String rawInput) {
-    final query = rawInput.trim().toLowerCase();
-    if (query.isEmpty) return 'Masukkan nama atau ID kartu anggota.';
-
-    final normalized = query.replaceFirst('#', '');
-    for (final item in _all) {
-      final code = item.memberCode.toLowerCase().replaceFirst('#', '');
-      final matchesCode = code == normalized;
-      final matchesName = item.name.toLowerCase() == query;
-      if (matchesCode || matchesName) {
-        if (item.status == FriendStatus.accepted) {
-          return '${item.name} sudah ada di daftar teman.';
-        }
-        item.status = FriendStatus.accepted;
-        changes.value++;
-        return '${item.name} ditambahkan ke daftar teman.';
-      }
-    }
-    return 'Anggota dengan kode "$rawInput" tidak ditemukan.';
-  }
-
   static void addFromDirectory(String id) {
     final item = _findById(id);
     if (item == null || item.status != FriendStatus.directory) return;

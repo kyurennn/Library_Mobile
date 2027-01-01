@@ -50,18 +50,18 @@ void main() {
   ) async {
     await openMap(tester);
 
-    expect(find.text(MapDummy.libraryName), findsOneWidget);
-    expect(find.text(MapDummy.libraryAddress), findsOneWidget);
+    expect(find.text(MapDummy.library.name), findsOneWidget);
+    expect(find.text(MapDummy.library.address), findsOneWidget);
     expect(find.byType(FlutterMap), findsOneWidget);
 
     final mapWidget = tester.widget<FlutterMap>(find.byType(FlutterMap));
     expect(
       mapWidget.options.initialCenter.latitude,
-      closeTo(MapDummy.libraryCenter.latitude, 0.0001),
+      closeTo(MapDummy.library.latitude, 0.0001),
     );
     expect(
       mapWidget.options.initialCenter.longitude,
-      closeTo(MapDummy.libraryCenter.longitude, 0.0001),
+      closeTo(MapDummy.library.longitude, 0.0001),
     );
 
     expect(location.isSharing, isFalse);

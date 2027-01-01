@@ -1,6 +1,7 @@
 import 'package:library_mobile/core/constants/api_endpoints.dart';
 import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/data/models/map_model.dart';
+import 'package:library_mobile/data/models/server_image_url.dart';
 
 // Akses endpoint Live Map (/api/locations)
 class LocationService {
@@ -8,15 +9,20 @@ class LocationService {
 
   final ApiClient _client;
 
-  // Daftar zona beserta info lantai untuk tab dan kartu zona
-  Future<List<({MapZone zone, MapFloor floor})>> getZones() async {
+  // Data gedung, serta daftar zona dan info lantai untuk tab dan kartu zona
+  Future<({MapPlace? library, List<({MapZone zone, MapFloor floor})> zones})>
+      getZones() async {
     final data = await _client.get(ApiEndpoints.locationZones)
         as Map<String, dynamic>;
-    return [
-      for (final floor in data['floors'] as List<dynamic>)
-        for (final raw in (floor as Map<String, dynamic>)['zones'] as List)
-          _parseZone(raw as Map<String, dynamic>),
-    ];
+    final library = data['library'] as Map<String, dynamic>?;
+    return (
+      library: library == null ? null : MapPlace.fromJson(library),
+      zones: [
+        for (final floor in data['floors'] as List<dynamic>)
+          for (final raw in (floor as Map<String, dynamic>)['zones'] as List)
+            _parseZone(raw as Map<String, dynamic>),
+      ],
+    );
   }
 
   ({MapZone zone, MapFloor floor}) _parseZone(Map<String, dynamic> json) {
@@ -70,6 +76,7 @@ class LocationService {
           name: raw['name'] as String,
           zone: raw['zone'] as String,
           isFriend: raw['isFriend'] as bool,
+          avatarUrl: serverImageUrl(raw['avatarUrl']),
           latitude: (raw['latitude'] as num).toDouble(),
           longitude: (raw['longitude'] as num).toDouble(),
         ),

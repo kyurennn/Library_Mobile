@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:library_mobile/app/config/constants.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/features/user/profile/widgets/member_card_tile.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
@@ -331,7 +332,7 @@ class _ProfilePageState extends State<ProfilePage> {
               // Footer Info Versi
               const Center(
                 child: Text(
-                  'Athenaeum Digital v2.4.0 • OpenLibrary Connect',
+                  '${AppConstants.appName} v${AppConstants.appVersion}',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 10),
                 ),
               ),

@@ -5,21 +5,14 @@ import 'package:library_mobile/data/models/map_model.dart';
 class MapDummy {
   MapDummy._();
 
-  static const String libraryName = 'Open Library Telkom University';
-  static const String libraryAddress =
-      'Gedung Manterawu Lt. 5 · Jl. Telekomunikasi No. 1';
-
-  // Titik pusat Gedung Manterawu (Open Library Telkom University, Bandung)
-  static const LatLng libraryCenter = LatLng(-6.97144, 107.63201);
-
-  // Radius geofence ketat di sekitar Gedung Manterawu (50 meter)
-  static const double libraryRadiusMeters = 50.0;
-
-  static bool isWithinLibraryRadius(LatLng point) {
-    const distance = Distance();
-    return distance.as(LengthUnit.Meter, point, libraryCenter) <=
-        libraryRadiusMeters;
-  }
+  // Cadangan saat offline atau sebelum data gedung dari server datang
+  static const MapPlace library = MapPlace(
+    name: 'Open Library Telkom University',
+    address: 'Gedung Manterawu Lt. 5 · Jl. Telekomunikasi No. 1',
+    latitude: -6.97144,
+    longitude: 107.63201,
+    radiusMeters: 50,
+  );
 
   static const List<MapFloor> floors = [
     MapFloor(
@@ -46,24 +39,6 @@ class MapDummy {
   ];
 
   static const int defaultFloorIndex = 2;
-
-  static const List<MapFriend> friends = [
-    MapFriend(
-      name: 'Budi',
-      location: 'Meja B-12',
-      avatarAsset: 'assets/images/profilePic/hota.jpg',
-    ),
-    MapFriend(
-      name: 'Sarah',
-      location: 'Rak Sastra',
-      avatarAsset: 'assets/images/profilePic/LS.jpg',
-    ),
-    MapFriend(
-      name: 'Rian',
-      location: 'Multimedia',
-      avatarAsset: 'assets/images/profilePic/UY.jpg',
-    ),
-  ];
 
   // Koordinat tiap zona berada tepat di dalam radius 50m Gedung Manterawu (Oplib Tel-U)
   static const List<MapZone> zones = [

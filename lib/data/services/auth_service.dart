@@ -75,9 +75,13 @@ class AuthService {
     return user;
   }
 
-  Future<UserModel> updateProfile({String? name, String? email}) async {
+  // Username sekaligus jadi nama yang tampil, supaya sama di semua halaman
+  Future<UserModel> updateProfile({String? username, String? email}) async {
     final payload = <String, dynamic>{
-      if (name != null) 'name': name.trim(),
+      if (username != null) ...{
+        'username': username.trim(),
+        'name': username.trim(),
+      },
       if (email != null) 'email': email.trim(),
     };
     final data = await _client.patch(ApiEndpoints.me, body: payload)

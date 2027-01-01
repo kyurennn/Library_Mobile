@@ -179,7 +179,14 @@ class ApiClient {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
         final msg = decoded['message'];
-        if (msg is List) return msg.join(' ');
+        if (msg is List) {
+          final text = msg.join(' ');
+          // Aplikasi mengirim kolom baru yang belum dikenal server
+          if (text.contains('should not exist')) {
+            return 'Server belum diperbarui untuk fitur ini.';
+          }
+          return text;
+        }
         if (msg is String && msg.isNotEmpty) return msg;
       }
     } catch (_) {
