@@ -22,10 +22,8 @@ class BookCover extends StatelessWidget {
     final square = cover.endsWith('/ARW.jpg');
     return ColoredBox(
       color: square ? Colors.black : AppColors.subtleAlt,
-      child: Image(
-        image: cover.startsWith('http')
-            ? NetworkImage(cover)
-            : AssetImage(cover),
+      child: Image.network(
+        cover,
         fit: BoxFit.contain,
         errorBuilder: (_, _, _) => fallback,
       ),
