@@ -66,6 +66,9 @@ class _FinePageState extends State<FinePage> {
   List<BorrowingItem> get _unpaid =>
       _items.where((e) => e.fineStatus == FineStatus.unpaid).toList();
 
+  List<BorrowingItem> get _submitted =>
+      _items.where((e) => e.fineStatus == FineStatus.submitted).toList();
+
   List<BorrowingItem> get _paid =>
       _items.where((e) => e.fineStatus == FineStatus.paid).toList()
         ..sort((a, b) => b.finePaidDate!.compareTo(a.finePaidDate!));
@@ -98,6 +101,7 @@ class _FinePageState extends State<FinePage> {
     }
     final running = _running;
     final unpaid = _unpaid;
+    final submitted = _submitted;
     final paid = _paid;
 
     return Scaffold(
@@ -131,12 +135,12 @@ class _FinePageState extends State<FinePage> {
           if (vm.isSubmitting || vm.isLoading) const LinearProgressIndicator(),
           if (!vm.isUsingFallback && vm.errorMessage != null)
             Text(vm.errorMessage!, style: const TextStyle(color: _red)),
-          _buildSummaryCard(running, unpaid, paid),
+          _buildSummaryCard(running, unpaid, submitted, paid),
           const SizedBox(height: 20),
           _buildTabs(),
           const SizedBox(height: 16),
           if (_selectedTab == 0)
-            ..._buildOutstandingTab(running, unpaid)
+            ..._buildOutstandingTab(running, unpaid, submitted)
           else
             ..._buildHistoryTab(paid),
           const SizedBox(height: 8),
@@ -155,9 +159,11 @@ class _FinePageState extends State<FinePage> {
   Widget _buildSummaryCard(
     List<BorrowingItem> running,
     List<BorrowingItem> unpaid,
+    List<BorrowingItem> submitted,
     List<BorrowingItem> paid,
   ) {
-    final outstanding = _sum(running) + _sum(unpaid);
+    final waiting = _sum(submitted);
+    final outstanding = _sum(running) + _sum(unpaid) + waiting;
     final isClear = outstanding == 0;
 
     return Container(
@@ -207,9 +213,18 @@ class _FinePageState extends State<FinePage> {
                 ? (paid.isEmpty
                       ? 'Tidak ada tagihan denda.'
                       : 'Semua denda sudah lunas.')
+                : waiting == outstanding
+                ? 'Pembayaranmu sedang dicek petugas.'
                 : 'Denda dapat dilunasi setelah buku dikembalikan.',
             style: const TextStyle(color: _textGrey, fontSize: 12),
           ),
+          if (waiting > 0 && waiting != outstanding) ...[
+            const SizedBox(height: 4),
+            Text(
+              '${AppFormatters.formatCurrency(waiting)} menunggu konfirmasi petugas.',
+              style: const TextStyle(color: _blue, fontSize: 12),
+            ),
+          ],
           const SizedBox(height: 14),
           const Divider(color: _border, height: 1),
           const SizedBox(height: 12),
@@ -307,8 +322,9 @@ class _FinePageState extends State<FinePage> {
   List<Widget> _buildOutstandingTab(
     List<BorrowingItem> running,
     List<BorrowingItem> unpaid,
+    List<BorrowingItem> submitted,
   ) {
-    if (running.isEmpty && unpaid.isEmpty) {
+    if (running.isEmpty && unpaid.isEmpty && submitted.isEmpty) {
       return [
         _buildEmpty(
           Icons.celebration_outlined,
@@ -322,6 +338,11 @@ class _FinePageState extends State<FinePage> {
       if (unpaid.isNotEmpty) ...[
         _buildSectionTitle('Siap Dibayar', 'Buku sudah dikembalikan'),
         ...unpaid.map(_buildFineCard),
+        const SizedBox(height: 8),
+      ],
+      if (submitted.isNotEmpty) ...[
+        _buildSectionTitle('Menunggu Konfirmasi', 'Sedang dicek petugas'),
+        ...submitted.map(_buildFineCard),
         const SizedBox(height: 8),
       ],
       if (running.isNotEmpty) ...[
@@ -687,6 +708,13 @@ class _FinePageState extends State<FinePage> {
                 ),
                 _sheetRow('Metode', item.finePaymentMethod ?? '-'),
               ],
+              if (status == FineStatus.submitted) ...[
+                _sheetRow(
+                  'Diajukan',
+                  AppFormatters.formatDate(item.fineSubmittedDate!),
+                ),
+                _sheetRow('Metode', item.finePaymentMethod ?? '-'),
+              ],
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Divider(color: _border, height: 1),
@@ -761,7 +789,7 @@ class _FinePageState extends State<FinePage> {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Pilih metode yang sudah digunakan. Konfirmasi akan mencatat pelunasan di perpustakaan tanpa menarik uang dari rekening.',
+                  'Pilih metode yang sudah kamu pakai untuk membayar. Aplikasi tidak menarik uang, dan denda baru lunas setelah petugas memastikan pembayaranmu masuk.',
                   style: TextStyle(color: _amber, fontSize: 12),
                 ),
                 const SizedBox(height: 12),
@@ -821,7 +849,7 @@ class _FinePageState extends State<FinePage> {
                   ),
                 const SizedBox(height: 8),
                 _fullButton(
-                  'Catat pelunasan ${AppFormatters.formatCurrency(total)}',
+                  'Ajukan pembayaran ${AppFormatters.formatCurrency(total)}',
                   _blue,
                   () {
                     Navigator.pop(sheetContext);
@@ -915,6 +943,7 @@ class _FinePageState extends State<FinePage> {
   Color _fineColor(FineStatus s) => switch (s) {
     FineStatus.running => _amber,
     FineStatus.unpaid => _red,
+    FineStatus.submitted => _blue,
     FineStatus.paid => _green,
     FineStatus.none => _textGrey,
   };
@@ -922,6 +951,7 @@ class _FinePageState extends State<FinePage> {
   String _fineLabel(FineStatus s) => switch (s) {
     FineStatus.running => 'Berjalan',
     FineStatus.unpaid => 'Belum Dibayar',
+    FineStatus.submitted => 'Menunggu Konfirmasi',
     FineStatus.paid => 'Lunas',
     FineStatus.none => 'Tanpa Denda',
   };
@@ -929,6 +959,7 @@ class _FinePageState extends State<FinePage> {
   IconData _footerIcon(FineStatus s) => switch (s) {
     FineStatus.running => Icons.schedule,
     FineStatus.unpaid => Icons.payments_outlined,
+    FineStatus.submitted => Icons.hourglass_top,
     FineStatus.paid => Icons.check_circle_outline,
     FineStatus.none => Icons.info_outline,
   };
@@ -938,6 +969,8 @@ class _FinePageState extends State<FinePage> {
       'Belum dikembalikan · bertambah ${AppFormatters.formatCurrency(BorrowingItem.finePerDay)} tiap hari',
     FineStatus.unpaid =>
       'Dikembalikan ${AppFormatters.formatDate(item.returnDate!)} · menunggu pembayaran',
+    FineStatus.submitted =>
+      'Diajukan ${AppFormatters.formatDate(item.fineSubmittedDate!)} via ${item.finePaymentMethod ?? '-'}',
     FineStatus.paid =>
       'Dibayar ${AppFormatters.formatDate(item.finePaidDate!)} via ${item.finePaymentMethod ?? '-'}',
     FineStatus.none => '-',

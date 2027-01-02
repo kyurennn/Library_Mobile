@@ -1,4 +1,6 @@
-import 'package:library_mobile/data/models/book_model.dart';
+import 'package:library_mobile/data/models/server_image_url.dart';
+
+import 'package:library_mobile/data/models/loan_rules.dart';
 
 class LoanBookSummary {
   final int id;
@@ -19,7 +21,7 @@ class LoanBookSummary {
     this.coverUrl,
   });
 
-  String? get resolvedCover => BookModel.resolveCover(coverKey, coverUrl);
+  String? get resolvedCover => serverImageUrl(coverUrl);
 
   factory LoanBookSummary.fromJson(Map<String, dynamic> json) {
     return LoanBookSummary(
@@ -87,6 +89,8 @@ class LoanModel {
   final int fineEstimate;
   final DateTime? finePaidAt;
   final FinePaymentMethod? finePaymentMethod;
+  final DateTime? fineSubmittedAt;
+  final FinePaymentMethod? fineSubmittedMethod;
   final int renewalCount;
   final bool hasOtherReservation;
 
@@ -107,20 +111,21 @@ class LoanModel {
     required this.fineEstimate,
     this.finePaidAt,
     this.finePaymentMethod,
+    this.fineSubmittedAt,
+    this.fineSubmittedMethod,
     this.renewalCount = 0,
     this.hasOtherReservation = false,
   });
 
   bool get isActive => status == 'ACTIVE';
+  bool get isFineSubmitted => fineSubmittedAt != null && finePaidAt == null;
   bool get isOverdue => isActive && effectiveLateDays() > 0;
 
-  static const int defaultDueSoonDays = 3;
-  static const int defaultFinePerDay = 1000;
+  static int get defaultDueSoonDays => (LoanRules.active ?? LoanRules.offline).dueSoonDays;
+  static int get defaultFinePerDay => (LoanRules.active ?? LoanRules.offline).finePerDay;
 
   DateTime? get borrowedDate => _parseDateOnly(borrowedAt);
   DateTime? get dueDate => _parseDateOnly(dueAt);
-  DateTime? get returnedDate =>
-      returnedAt == null ? null : _parseDateOnly(returnedAt!);
 
   // Sisa hari sampai jatuh tempo; angka negatif berarti sudah lewat tenggat
   int? daysUntilDue({DateTime? now}) {
@@ -139,18 +144,17 @@ class LoanModel {
     return 0;
   }
 
-  // Tarif denda Rp1.000/hari mengikuti aturan perpustakaan
-  int effectiveFine({DateTime? now, int finePerDay = defaultFinePerDay}) {
+  int effectiveFine({DateTime? now, int? finePerDay}) {
     if (finePaidAt != null) return 0;
     if (fineEstimate > 0) return fineEstimate;
     if (fineAmount > 0) return fineAmount;
-    return effectiveLateDays(now: now) * finePerDay;
+    return effectiveLateDays(now: now) * (finePerDay ?? defaultFinePerDay);
   }
 
-  bool isDueSoon({DateTime? now, int dueSoonDays = defaultDueSoonDays}) {
+  bool isDueSoon({DateTime? now, int? dueSoonDays}) {
     if (!isActive || effectiveLateDays(now: now) > 0) return false;
     final left = daysUntilDue(now: now);
-    return left != null && left >= 0 && left <= dueSoonDays;
+    return left != null && left >= 0 && left <= (dueSoonDays ?? defaultDueSoonDays);
   }
 
   static DateTime? _parseDateOnly(String raw) {
@@ -169,6 +173,9 @@ class LoanModel {
     return LoanModel(
       finePaidAt: DateTime.tryParse(json['finePaidAt'] as String? ?? '')?.toLocal(),
       finePaymentMethod: FinePaymentMethod.parse(json['finePaymentMethod']),
+      fineSubmittedAt:
+          DateTime.tryParse(json['fineSubmittedAt'] as String? ?? '')?.toLocal(),
+      fineSubmittedMethod: FinePaymentMethod.parse(json['fineSubmittedMethod']),
       renewalCount: (json['renewalCount'] as num?)?.toInt() ?? 0,
       hasOtherReservation: json['hasOtherReservation'] == true,
       id: (json['id'] as num?)?.toInt() ?? 0,
@@ -182,7 +189,7 @@ class LoanModel {
           ? LoanMemberSummary.fromJson(json['member'] as Map<String, dynamic>)
           : null,
       borrowedAt: json['borrowedAt'] as String? ?? '',
-      durationDays: (json['durationDays'] as num?)?.toInt() ?? 14,
+      durationDays: (json['durationDays'] as num?)?.toInt() ?? 0,
       dueAt: json['dueAt'] as String? ?? '',
       returnedAt: json['returnedAt'] as String?,
       status: json['status'] as String? ?? 'ACTIVE',

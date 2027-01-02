@@ -85,12 +85,4 @@ class BorrowingDummy {
       ),
     ];
   }
-
-  // ---------- Ringkasan (dipakai ProfilePage) ----------
-
-  static int get activeCount =>
-      items.where((e) => e.status == BorrowStatus.active).length;
-
-  static int get totalOutstandingFine =>
-      items.fold(0, (sum, e) => sum + e.outstandingFine);
 }

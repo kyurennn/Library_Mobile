@@ -1,3 +1,4 @@
+import 'package:library_mobile/features/user/rooms/widgets/room_image.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -116,18 +117,7 @@ class RoomCard extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset(
-            room.imageAsset,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => Container(
-              color: AppColors.subtle,
-              child: const Icon(
-                Icons.meeting_room_outlined,
-                color: _textGrey,
-                size: 36,
-              ),
-            ),
-          ),
+          RoomImage(room),
           Positioned(top: 10, left: 10, child: _buildBadge()),
         ],
       ),

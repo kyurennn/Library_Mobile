@@ -68,4 +68,8 @@ class RoomService {
 
     return RoomReservationItem.fromJson(data);
   }
+
+  Future<void> cancelReservation(int id) async {
+    await _client.delete('${ApiEndpoints.reservations}/$id');
+  }
 }

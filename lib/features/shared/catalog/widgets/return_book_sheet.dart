@@ -151,7 +151,7 @@ class _ReturnBookSheetContentState extends State<_ReturnBookSheetContent> {
                       ],
                     ),
                     Text(
-                      '${activeLoans.length}/${CatalogViewModel.maxActiveLoans} buku sedang dipinjam aktif',
+                      '${activeLoans.length}/${vm.rules?.maxActiveLoans ?? '–'} buku sedang dipinjam aktif',
                       style: const TextStyle(color: _textGrey, fontSize: 12.5),
                     ),
                     const SizedBox(height: 14),

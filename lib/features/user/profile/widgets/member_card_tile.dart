@@ -78,8 +78,16 @@ class MemberCardTile extends StatelessWidget {
     );
   }
 
+  // Nama di kartu ikut berubah begitu profil diedit
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AuthSession.instance,
+      builder: (context, _) => _buildCard(context),
+    );
+  }
+
+  Widget _buildCard(BuildContext context) {
     final user = AuthSession.instance.currentUser;
     final joined = user?.joinedAt;
     final hasNumber = MemberCard.hasNumber;

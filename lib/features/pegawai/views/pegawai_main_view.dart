@@ -8,9 +8,9 @@ import 'package:library_mobile/core/utils/text_scale.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
-import 'package:library_mobile/data/services/auth_service.dart';
 import 'package:library_mobile/features/pegawai/view_models/pegawai_loans_view_model.dart';
-import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
+import 'package:library_mobile/features/pegawai/views/pegawai_fines_view.dart';
+import 'package:library_mobile/features/pegawai/views/pegawai_reservations_view.dart';
 import 'package:provider/provider.dart';
 
 // Batas lebar layar untuk pindah dari scroll horizontal ke 3 kolom
@@ -82,67 +82,13 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
     super.dispose();
   }
 
-  Future<void> _confirmLogout() async {
+  // Angka di kartu bisa berubah setelah petugas memproses sesuatu
+  Future<void> _open(Widget page) async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: _AthenaeumPalette.card,
-        scrollable: true,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: _AthenaeumPalette.inputBorder),
-        ),
-        title: const Text(
-          'Keluar dari akun?',
-          style: TextStyle(
-            color: _AthenaeumPalette.textPrimary,
-            fontWeight: FontWeight.w700,
-            fontSize: 18,
-          ),
-        ),
-        content: const Text(
-          'Anda akan kembali ke halaman masuk aplikasi.',
-          style: TextStyle(
-            color: _AthenaeumPalette.textSecondary,
-            fontSize: 13.5,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text(
-              'Batal',
-              style: TextStyle(color: _AthenaeumPalette.textSecondary),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _AthenaeumPalette.redGlow,
-              foregroundColor: Colors.white,
-              minimumSize: const Size(88, 40),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            child: const Text('Keluar'),
-          ),
-        ],
-      ),
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => page),
     );
-
-    if (confirmed != true || !mounted) return;
-    AuthService(session: _session).logout();
-    try {
-      context.read<CatalogViewModel>().reset();
-    } catch (_) {
-      // Aman diabaikan saat halaman dirender terpisah tanpa provider katalog
-    }
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      AppRoutes.login,
-      (route) => false,
-    );
+    if (mounted) await _viewModel.loadSummary();
   }
 
   void _openLoanDetailSheet(LoanModel loan, PegawaiLoansViewModel vm) {
@@ -362,6 +308,18 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
                                     horizontalInset: horizontalInset,
                                   ),
                                 ),
+                                if (!vm.isOfflinePreview)
+                                  SliverToBoxAdapter(
+                                    child: Padding(
+                                      padding: EdgeInsets.fromLTRB(
+                                        horizontalInset + 16,
+                                        16,
+                                        horizontalInset + 16,
+                                        0,
+                                      ),
+                                      child: _buildTasks(vm),
+                                    ),
+                                  ),
                                 SliverToBoxAdapter(
                                   child: Padding(
                                     padding: EdgeInsets.fromLTRB(
@@ -520,11 +478,12 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
               ),
               const SizedBox(width: 8),
               _TopIconAction(
-                tooltip: 'Keluar',
-                icon: Icons.logout_rounded,
-                color: _AthenaeumPalette.red,
-                borderColor: _AthenaeumPalette.redGlow.withValues(alpha: 0.45),
-                onTap: _confirmLogout,
+                tooltip: 'Akun',
+                icon: Icons.person_outline_rounded,
+                color: _AthenaeumPalette.cyan,
+                borderColor: _AthenaeumPalette.inputBorder,
+                onTap: () =>
+                    Navigator.pushNamed(context, AppRoutes.pegawaiAccount),
               ),
             ],
           ),
@@ -619,7 +578,7 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
       ),
       _StatCard(
         label: 'DENDA BERJALAN',
-        badge: 'Rp 1.000/hari',
+        badge: '${AppFormatters.formatCurrency(LoanModel.defaultFinePerDay)}/hari',
         value: AppFormatters.formatCurrency(vm.totalRunningFines),
         note: 'Akumulasi denda otomatis sistem',
         valueColor: _AthenaeumPalette.blue,
@@ -659,6 +618,40 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
     );
   }
 
+  // Pekerjaan yang menunggu petugas, beserta jumlahnya dari server
+  Widget _buildTasks(PegawaiLoansViewModel vm) {
+    final summary = vm.summary;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _TaskTile(
+          icon: Icons.meeting_room_outlined,
+          title: 'Reservasi Ruangan',
+          count: summary?.pendingReservations,
+          onTap: () => _open(const PegawaiReservationsView()),
+        ),
+        const SizedBox(height: 8),
+        _TaskTile(
+          icon: Icons.payments_outlined,
+          title: 'Konfirmasi Denda',
+          count: vm.submittedFineCount,
+          onTap: () => _open(const PegawaiFinesView()),
+        ),
+        if (summary != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            '${AppFormatters.formatNumber(summary.activeMembers)} anggota aktif · '
+            '${AppFormatters.formatNumber(summary.totalBooks)} judul di katalog',
+            style: const TextStyle(
+              color: _AthenaeumPalette.textMuted,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildFilterPanel(PegawaiLoansViewModel vm, int visibleCount) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 16),
@@ -670,12 +663,12 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'Daftar Sirkulasi Pinjaman Aktif',
                   style: TextStyle(
                     color: _AthenaeumPalette.textPrimary,
@@ -683,10 +676,10 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
                 Text(
-                  'Denda keterlambatan Rp 1.000/hari per buku dihitung otomatis.',
-                  style: TextStyle(
+                  'Denda keterlambatan ${AppFormatters.formatCurrency(LoanModel.defaultFinePerDay)}/hari per buku dihitung otomatis.',
+                  style: const TextStyle(
                     color: _AthenaeumPalette.textSecondary,
                     fontSize: 12.5,
                   ),
@@ -1085,6 +1078,61 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TaskTile extends StatelessWidget {
+  const _TaskTile({
+    required this.icon,
+    required this.title,
+    required this.count,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final int? count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = this.count;
+    return Material(
+      color: _AthenaeumPalette.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: _AthenaeumPalette.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        onTap: onTap,
+        dense: true,
+        leading: Icon(icon, color: _AthenaeumPalette.cyan),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: _AthenaeumPalette.textPrimary,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        subtitle: count == null
+            ? null
+            : Text(
+                count == 0 ? 'Tidak ada yang menunggu' : '$count menunggu',
+                style: TextStyle(
+                  color: count == 0
+                      ? _AthenaeumPalette.textMuted
+                      : _AthenaeumPalette.amber,
+                  fontSize: 12.5,
+                ),
+              ),
+        trailing: const Icon(
+          Icons.chevron_right_rounded,
+          color: _AthenaeumPalette.textMuted,
+        ),
       ),
     );
   }

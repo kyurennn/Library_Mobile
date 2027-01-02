@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
@@ -6,7 +7,7 @@ import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/data/services/auth_service.dart';
 
-// Halaman ubah profil (nama, email) dan ganti password
+// Halaman ubah profil (username, email) dan ganti password
 class EditProfileView extends StatefulWidget {
   const EditProfileView({super.key});
 
@@ -25,7 +26,7 @@ class _EditProfileViewState extends State<EditProfileView> {
 
   final _profileKey = GlobalKey<FormState>();
   final _passwordKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
+  final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _currentController = TextEditingController();
   final _newController = TextEditingController();
@@ -40,13 +41,13 @@ class _EditProfileViewState extends State<EditProfileView> {
   void initState() {
     super.initState();
     final user = AuthSession.instance.currentUser;
-    _nameController.text = user?.name ?? '';
+    _usernameController.text = user?.username ?? '';
     _emailController.text = user?.email ?? '';
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
+    _usernameController.dispose();
     _emailController.dispose();
     _currentController.dispose();
     _newController.dispose();
@@ -68,14 +69,22 @@ class _EditProfileViewState extends State<EditProfileView> {
   Future<void> _saveProfile() async {
     FocusScope.of(context).unfocus();
     if (!_profileKey.currentState!.validate()) return;
+    final username = _usernameController.text.trim();
+    final renamed = username != AuthSession.instance.currentUser?.username;
     setState(() => _savingProfile = true);
     try {
-      await _authService.updateProfile(
-        name: _nameController.text.trim(),
-        email: _emailController.text.trim(),
+      final user = await _authService.updateProfile(
+        username: renamed ? username : null,
+        email: _emailController.text,
       );
       if (!mounted) return;
-      _toast('Profil berhasil diperbarui.');
+      _usernameController.text = user.username;
+      _emailController.text = user.email;
+      _toast(
+        renamed
+            ? 'Username diganti. Login berikutnya pakai "${user.username}".'
+            : 'Profil berhasil diperbarui.',
+      );
     } on ApiException catch (e) {
       if (mounted) _toast(e.message, error: true);
     } catch (_) {
@@ -266,13 +275,17 @@ class _EditProfileViewState extends State<EditProfileView> {
               child: Column(
                 children: [
                   TextFormField(
-                    controller: _nameController,
+                    controller: _usernameController,
                     enabled: !_savingProfile,
                     style: const TextStyle(color: _text),
                     textInputAction: TextInputAction.next,
-                    decoration: _decoration('Nama lengkap', Icons.badge_outlined),
-                    validator: (v) => (v == null || v.trim().length < 2)
-                        ? 'Nama minimal 2 karakter'
+                    inputFormatters: [LengthLimitingTextInputFormatter(40)],
+                    decoration: _decoration(
+                      'Username',
+                      Icons.person_outline_rounded,
+                    ),
+                    validator: (v) => (v == null || v.trim().length < 3)
+                        ? 'Username minimal 3 karakter'
                         : null,
                   ),
                   const SizedBox(height: 14),

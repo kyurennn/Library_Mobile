@@ -2,11 +2,6 @@
 class AppFormatters {
   AppFormatters._();
 
-  // Tampilkan rating dengan simbol bintang (misal: 4.8 ★)
-  static String formatRating(double rating) {
-    return '${rating.toStringAsFixed(1)} ★';
-  }
-
   // Format tanggal ke format lokal Indonesia (misal: 27 Okt 2026)
   static String formatDate(DateTime date) {
     const months = [
@@ -24,12 +19,6 @@ class AppFormatters {
       'Des'
     ];
     return '${date.day} ${months[date.month - 1]} ${date.year}';
-  }
-
-  // Potong teks jika melebihi batas karakter maksimum
-  static String truncate(String text, int maxLength) {
-    if (text.length <= maxLength) return text;
-    return '${text.substring(0, maxLength)}...';
   }
 
   // Tambahkan titik pemisah ribuan pada angka

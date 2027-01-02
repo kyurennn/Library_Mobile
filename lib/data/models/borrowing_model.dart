@@ -1,3 +1,4 @@
+import 'package:library_mobile/data/models/loan_rules.dart';
 // Model data peminjaman buku & denda keterlambatan
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
@@ -11,6 +12,7 @@ enum FineStatus {
   none, // tidak ada denda
   running, // buku belum kembali & sudah lewat batas → denda terus bertambah
   unpaid, // buku sudah kembali terlambat, denda belum dibayar
+  submitted, // pembayaran diajukan, menunggu konfirmasi petugas
   paid, // denda sudah lunas
 }
 
@@ -33,15 +35,15 @@ class BorrowingItem {
 
   // Data pembayaran denda
   DateTime? finePaidDate;
+  final DateTime? fineSubmittedDate;
   String? finePaymentMethod;
 
-  static const int loanDays = 14; // Masa pinjam standar
-  static const int maxExtend = 1; // Maksimal perpanjangan
-  static const int extendDays = 7; // Lama tiap perpanjangan
-  static const int finePerDay = 1000; // Denda per hari keterlambatan
+  final LoanRules? rules;
+  static int get finePerDay => (LoanRules.active ?? LoanRules.offline).finePerDay;
 
   BorrowingItem({
     required this.id,
+    this.rules = LoanRules.offline,
     this.bookId,
     this.hasOtherReservation = false,
     required this.title,
@@ -56,13 +58,15 @@ class BorrowingItem {
     this.serverFine,
     this.serverLateDays,
     this.finePaidDate,
+    this.fineSubmittedDate,
     this.finePaymentMethod,
   });
 
-  factory BorrowingItem.fromLoan(LoanModel loan, BookModel? book) {
+  factory BorrowingItem.fromLoan(LoanModel loan, BookModel? book, {LoanRules? rules = LoanRules.offline}) {
     final summary = loan.book;
     return BorrowingItem(
       id: loan.id,
+      rules: rules,
       bookId: loan.bookId,
       extendCount: loan.renewalCount,
       hasOtherReservation: loan.hasOtherReservation,
@@ -79,7 +83,9 @@ class BorrowingItem {
       serverFine: loan.isActive ? loan.fineEstimate : loan.fineAmount,
       serverLateDays: loan.lateDays,
       finePaidDate: loan.finePaidAt,
-      finePaymentMethod: loan.finePaymentMethod?.label,
+      fineSubmittedDate: loan.fineSubmittedAt,
+      finePaymentMethod:
+          (loan.finePaymentMethod ?? loan.fineSubmittedMethod)?.label,
     );
   }
 
@@ -111,10 +117,10 @@ class BorrowingItem {
 
   bool get canExtend =>
       status == BorrowStatus.active &&
-      extendCount < maxExtend &&
+      rules != null && extendCount < rules!.maxRenewals &&
       !hasOtherReservation;
 
-  DateTime get extendedDueDate => dueDate.add(const Duration(days: extendDays));
+  DateTime get extendedDueDate => dueDate.add(Duration(days: rules!.renewalDays));
 
   // ---------- Denda ----------
 
@@ -127,20 +133,18 @@ class BorrowingItem {
     return diff > 0 ? diff : 0;
   }
 
-  int get fine => serverFine ?? lateDays * finePerDay;
+  int get fine => serverFine ?? lateDays * (rules?.finePerDay ?? 0);
 
   FineStatus get fineStatus {
     if (fine == 0) return FineStatus.none;
     if (finePaidDate != null) return FineStatus.paid;
+    if (fineSubmittedDate != null) return FineStatus.submitted;
     if (returnDate == null) return FineStatus.running;
     return FineStatus.unpaid;
   }
 
-  // Denda yang masih harus dibayar (berjalan + belum dibayar)
-  int get outstandingFine =>
-      fineStatus == FineStatus.running || fineStatus == FineStatus.unpaid
-      ? fine
-      : 0;
+  // Denda yang belum lunas, termasuk yang masih menunggu konfirmasi petugas
+  int get outstandingFine => fineStatus == FineStatus.paid ? 0 : fine;
 
   // Konversi ke SampleModel untuk diteruskan ke halaman Detail
   SampleModel toSampleModel() {

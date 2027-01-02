@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
@@ -38,6 +38,9 @@ class LocationViewModel extends ChangeNotifier {
   // Jeda pembaruan posisi dan daftar anggota saat peta terbuka
   static const Duration refreshInterval = Duration(seconds: 4);
 
+  // Jeda pengiriman posisi saat anggota sedang di halaman lain
+  static const Duration shareInterval = Duration(seconds: 15);
+
   // Jeda sebelum GPS yang gagal dibaca dicoba lagi
   static const Duration gpsRetryDelay = Duration(seconds: 30);
 
@@ -55,11 +58,14 @@ class LocationViewModel extends ChangeNotifier {
   LatLng? _serverPoint;
   String? _manualZone;
   LatLng? _manualPoint; // Posisi GPS saat check-in manual
+  MapPlace? _serverLibrary;
   List<MapZone> _serverZones = const [];
   List<MapFloor> _serverFloors = const [];
   List<MapPerson> _serverPeople = const [];
   String? _errorMessage;
   Timer? _timer;
+  bool _mapOpen = false;
+  AppLifecycleListener? _lifecycle;
   Future<void> _queue = Future.value();
   int _pendingSyncs = 0;
   int _session = 0;
@@ -70,6 +76,8 @@ class LocationViewModel extends ChangeNotifier {
     return auth.isAuthenticated && !auth.isOffline && auth.isMember;
   }
 
+  MapPlace get library =>
+      (isOnline ? _serverLibrary : null) ?? MapDummy.library;
   List<MapZone> get zones => isOnline ? _serverZones : MapDummy.zones;
   List<MapFloor> get floors => isOnline ? _serverFloors : MapDummy.floors;
   String? get errorMessage => _errorMessage;
@@ -87,7 +95,7 @@ class LocationViewModel extends ChangeNotifier {
   GpsTrackingState _gpsState = GpsTrackingState.off;
   bool _anonymous = false;
   VisibilityFilter _filter = VisibilityFilter.all;
-  String? _owner;
+  int? _owner;
   StreamSubscription<Position>? _positionSub;
   Timer? _gpsRetry;
 
@@ -96,7 +104,6 @@ class LocationViewModel extends ChangeNotifier {
   int _gpsRun = 0;
 
   MapZone? get myZone => _myZone;
-  LatLng? get liveGpsPoint => _liveGpsPoint;
   double? get distanceMeters => _distanceMeters;
   GpsTrackingState get gpsState => _gpsState;
   bool get isSharing => _sharing;
@@ -105,7 +112,7 @@ class LocationViewModel extends ChangeNotifier {
 
   bool get isOutsideRadius => _gpsState == GpsTrackingState.outsideRadius;
 
-  // Titik yang tampil di peta: null saat berbagi mati atau berada di luar radius 50m
+  // Titik yang tampil di peta: null saat berbagi mati atau berada di luar radius
   LatLng? get activePoint {
     if (!isSharing || isOutsideRadius) return null;
     if (isOnline) {
@@ -115,7 +122,7 @@ class LocationViewModel extends ChangeNotifier {
       return _liveGpsPoint;
     }
     final zonePoint = _myZone?.point;
-    if (zonePoint == null || !MapDummy.isWithinLibraryRadius(zonePoint)) {
+    if (zonePoint == null || !library.contains(zonePoint)) {
       return null;
     }
     return zonePoint;
@@ -128,7 +135,7 @@ class LocationViewModel extends ChangeNotifier {
         final meters = _distanceMeters?.round() ?? 0;
         return 'GPS Live · ${meters}m dari pusat';
       case GpsTrackingState.outsideRadius:
-        return 'Di luar radius 50m · Tersembunyi';
+        return 'Di luar radius ${library.radiusLabel} · Tersembunyi';
       case GpsTrackingState.locating:
         return 'Mencari sinyal GPS...';
       case GpsTrackingState.simulated:
@@ -142,7 +149,7 @@ class LocationViewModel extends ChangeNotifier {
 
   // Ganti akun mengembalikan berbagi lokasi ke posisi mati
   void syncAccount() {
-    final current = AuthSession.instance.currentUser?.username;
+    final current = AuthSession.instance.currentUser?.id;
     if (current == _owner) return;
     _clear();
     _owner = current;
@@ -151,25 +158,55 @@ class LocationViewModel extends ChangeNotifier {
 
   // Dipanggil saat halaman peta dibuka
   void startLive() {
+    _mapOpen = true;
+    _lifecycle ??= AppLifecycleListener(
+      onPause: _pause,
+      onResume: () => _resume(askPermission: false),
+    );
+    _resume();
+  }
+
+  // Dipanggil saat halaman peta ditutup. Kalau anggota sedang berbagi lokasi,
+  // posisinya tetap dikirim supaya teman masih bisa melihatnya.
+  void stopLive() {
+    _mapOpen = false;
+    if (isOnline && _sharing) {
+      _startTimer();
+    } else {
+      _pause();
+    }
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(
+      _mapOpen ? refreshInterval : shareInterval,
+      (_) => _requestSync(),
+    );
+  }
+
+  void _resume({bool askPermission = true}) {
+    if (!_mapOpen && !_sharing) return;
     // Zona pilihan sendiri di mode offline tidak perlu ditimpa GPS
     if (_sharing &&
         !disableDeviceGps &&
+        _positionSub == null &&
         _gpsState != GpsTrackingState.simulated) {
-      unawaited(_startGpsTracking());
+      unawaited(_startGpsTracking(askPermission: askPermission));
     }
     if (!isOnline) return;
-    _timer?.cancel();
-    _timer = Timer.periodic(refreshInterval, (_) => _requestSync());
+    _startTimer();
     _requestSync();
   }
 
-  // Dipanggil saat halaman peta ditutup: berhenti membaca dan mengirim posisi
-  void stopLive() {
+  // Aplikasi ditinggalkan: berhenti membaca GPS dan hapus posisi di server
+  void _pause() {
     _timer?.cancel();
     _timer = null;
     _stopGpsStream();
     if (!isOnline || !_sharing) return;
-    // Anggota bisa sudah pindah saat peta dibuka lagi, jadi titik lama dibuang
+    _deleteFromServer();
+    // Anggota bisa sudah pindah saat kembali, jadi titik lama dibuang
     _devicePoint = null;
     _serverPoint = null;
     _myZone = null;
@@ -198,8 +235,9 @@ class LocationViewModel extends ChangeNotifier {
       if (_serverZones.isEmpty) {
         final result = await service.getZones();
         if (session != _session) return;
-        _serverZones = [for (final item in result) item.zone];
-        _serverFloors = [for (final item in result) item.floor];
+        _serverLibrary = result.library;
+        _serverZones = [for (final item in result.zones) item.zone];
+        _serverFloors = [for (final item in result.zones) item.floor];
       }
 
       final point = _devicePoint;
@@ -211,15 +249,17 @@ class LocationViewModel extends ChangeNotifier {
           zone: _manualZone,
         );
         if (session != _session) return;
-        // Peta bisa ditutup selagi jawaban ini ditunggu
+        // Aplikasi bisa ditinggalkan selagi jawaban ini ditunggu
         if (_sharing && _devicePoint != null) _applyServerResult(result);
       }
 
-      final people = await service.getMap(
-        friendsOnly: _filter == VisibilityFilter.friends,
-      );
-      if (session != _session) return;
-      _serverPeople = people;
+      if (_mapOpen) {
+        final people = await service.getMap(
+          friendsOnly: _filter == VisibilityFilter.friends,
+        );
+        if (session != _session) return;
+        _serverPeople = people;
+      }
       _errorMessage = null;
     } catch (error) {
       // Semua kesalahan berhenti di sini, kalau lolos antreannya ikut macet
@@ -322,7 +362,9 @@ class LocationViewModel extends ChangeNotifier {
   String? checkIn(MapZone zone) {
     if (isOnline) {
       if (_devicePoint == null) return 'Posisi GPS belum terbaca.';
-      if (isOutsideRadius) return 'Check-in hanya bisa dalam radius 50m.';
+      if (isOutsideRadius) {
+        return 'Check-in hanya bisa dalam radius ${library.radiusLabel}.';
+      }
       _manualZone = zone.name;
       _manualPoint = _devicePoint;
       _enqueueSync();
@@ -354,7 +396,7 @@ class LocationViewModel extends ChangeNotifier {
   Future<void> _startGpsTracking({bool askPermission = true}) async {
     _stopGpsStream();
     final run = _gpsRun;
-    // Peta bisa ditutup atau berbagi dimatikan di sela setiap await
+    // Aplikasi bisa ditinggalkan atau berbagi dimatikan di sela setiap await
     bool cancelled() => run != _gpsRun;
 
     try {
@@ -411,8 +453,8 @@ class LocationViewModel extends ChangeNotifier {
     final meters = Geolocator.distanceBetween(
       latitude,
       longitude,
-      MapDummy.libraryCenter.latitude,
-      MapDummy.libraryCenter.longitude,
+      library.latitude,
+      library.longitude,
     );
     _distanceMeters = meters;
 
@@ -420,7 +462,7 @@ class LocationViewModel extends ChangeNotifier {
       final first = _devicePoint == null;
       final point = LatLng(latitude, longitude);
       _devicePoint = point;
-      final inside = meters <= MapDummy.libraryRadiusMeters;
+      final inside = meters <= library.radiusMeters;
       if (!inside || _leftCheckIn(point, accuracy)) _clearCheckIn();
       final moved =
           inside != (_gpsState == GpsTrackingState.liveInLibrary);
@@ -437,8 +479,8 @@ class LocationViewModel extends ChangeNotifier {
       return;
     }
 
-    // Jika di luar radius 50m, posisi tidak ditampilkan di peta
-    if (meters <= MapDummy.libraryRadiusMeters) {
+    // Jika di luar radius, posisi tidak ditampilkan di peta
+    if (meters <= library.radiusMeters) {
       final point = LatLng(latitude, longitude);
       _liveGpsPoint = point;
       _myZone = MapDummy.nearestZone(point);
@@ -466,7 +508,7 @@ class LocationViewModel extends ChangeNotifier {
       _myZone = null;
       _gpsState = GpsTrackingState.unavailable;
       if (!stillFailing) _deleteFromServer();
-      // GPS atau izinnya bisa dinyalakan belakangan selagi peta masih terbuka
+      // GPS atau izinnya bisa dinyalakan belakangan selagi aplikasi masih terbuka
       _gpsRetry?.cancel();
       _gpsRetry = Timer(
         gpsRetryDelay,
@@ -519,7 +561,7 @@ class LocationViewModel extends ChangeNotifier {
   bool _isMemberInRadius(String zoneName) {
     final zone = MapDummy.zoneByName(zoneName);
     if (zone == null) return false;
-    return MapDummy.isWithinLibraryRadius(zone.point);
+    return library.contains(zone.point);
   }
 
   MapPerson _toPerson(FriendModel member) {
@@ -540,6 +582,7 @@ class LocationViewModel extends ChangeNotifier {
     _stopGpsStream();
     _timer?.cancel();
     _timer = null;
+    _mapOpen = false;
     _session++;
     _pendingSyncs = 0;
     _queue = Future.value();
@@ -547,6 +590,7 @@ class LocationViewModel extends ChangeNotifier {
     _devicePoint = null;
     _serverPoint = null;
     _clearCheckIn();
+    _serverLibrary = null;
     _serverZones = const [];
     _serverFloors = const [];
     _serverPeople = const [];

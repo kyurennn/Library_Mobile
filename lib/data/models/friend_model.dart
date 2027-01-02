@@ -1,4 +1,5 @@
 import 'package:library_mobile/data/models/map_model.dart';
+import 'package:library_mobile/data/models/server_image_url.dart';
 
 enum FriendStatus { accepted, incoming, directory }
 
@@ -9,6 +10,7 @@ class FriendModel {
   final String zone; // Kosong bila lokasinya tidak dikirim server
   final bool isOnline;
   final String? avatarAsset;
+  final String? avatarUrl;
   final DateTime? requestedAt;
   FriendStatus status;
 
@@ -19,6 +21,7 @@ class FriendModel {
     required this.zone,
     this.isOnline = false,
     this.avatarAsset,
+    this.avatarUrl,
     this.requestedAt,
     required this.status,
   });
@@ -39,6 +42,7 @@ class FriendModel {
       memberCode: profile['memberCode'] as String? ?? '',
       zone: profile['zone'] as String? ?? '',
       isOnline: profile['isOnline'] as bool? ?? false,
+      avatarUrl: serverImageUrl(profile['avatarUrl']),
       requestedAt: DateTime.tryParse(
         (json['requestedAt'] ?? json['createdAt']) as String? ?? '',
       )?.toLocal(),
@@ -57,6 +61,7 @@ class FriendModel {
       name: name,
       location: zone,
       avatarAsset: avatarAsset,
+      avatarUrl: avatarUrl,
     );
   }
 }

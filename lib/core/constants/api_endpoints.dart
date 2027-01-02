@@ -9,8 +9,6 @@ class ApiEndpoints {
     defaultValue: 'https://library-web-an5n.onrender.com/api',
   );
 
-  static const String health = '$baseUrl/health';
-
   static const String login = '$baseUrl/auth/login';
   static const String register = '$baseUrl/auth/register';
   static const String me = '$baseUrl/auth/me';
@@ -21,7 +19,6 @@ class ApiEndpoints {
   static const String categories = '$baseUrl/categories';
   static const String events = '$baseUrl/events';
   static String eventDetail(int id) => '$baseUrl/events/$id';
-  static const String libraryStats = '$baseUrl/library/stats';
   static const String libraryInfo = '$baseUrl/library/info';
   static const String rooms = '$baseUrl/rooms';
   static const String roomAvailability = '$rooms/availability';
@@ -31,13 +28,18 @@ class ApiEndpoints {
   static String returnLoan(int id) => '$baseUrl/loans/$id/return';
 
   static String payFine(int id) => '$baseUrl/loans/$id/pay-fine';
+  static String confirmFine(int id) => '$loans/$id/confirm-fine';
   static String extendLoan(int id) => '$baseUrl/loans/$id/extend';
+  static const String loanRules = '$loans/rules';
 
   static const String bookReservations = '$baseUrl/book-reservations';
   static const String myBookReservations = '$bookReservations/mine';
   static String cancelBookReservation(int id) => '$bookReservations/$id';
 
   static const String reservations = '$baseUrl/reservations';
+  static String approveReservation(int id) => '$reservations/$id/approve';
+  static String rejectReservation(int id) => '$reservations/$id/reject';
+  static const String dashboard = '$baseUrl/dashboard';
   static const String savedBooks = '$baseUrl/saved-books';
   static const String friends = '$baseUrl/friends';
   static const String friendRequests = '$friends/requests';
@@ -50,9 +52,14 @@ class ApiEndpoints {
   static const String notifications = '$baseUrl/notifications';
   static String readNotification(String id) => '$notifications/$id/read';
   static const String readAllNotifications = '$notifications/read-all';
-  static const String members = '$baseUrl/members';
 
   static const String locationZones = '$baseUrl/locations/zones';
   static const String myLocation = '$baseUrl/locations/me';
   static const String locationMap = '$baseUrl/locations/map';
+
+  // Disepakati lebih dulu, tetapi belum ada di server
+  static const String myAvatar = '$me/avatar';
+  static const String presence = '$baseUrl/presence';
+  static String bookEbook(int id) => '$books/$id/ebook';
+  static String cancelReservation(int id) => '$reservations/$id';
 }

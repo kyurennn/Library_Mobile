@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:library_mobile/data/models/book_model.dart';
+import 'package:library_mobile/data/models/event_model.dart';
+import 'package:library_mobile/data/models/room_model.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
 import 'package:library_mobile/data/repositories/book_repository.dart';
@@ -26,7 +28,10 @@ class _CoverRepository extends BookRepository {
           BookModel.fromJson({
             'id': index + 1,
             'title': entry.value,
-            'cover': {'key': entry.key, 'url': null},
+            'cover': {
+              'key': entry.key,
+              'url': 'https://media.example/${entry.key}.jpg',
+            },
           }),
       ],
     );
@@ -34,11 +39,25 @@ class _CoverRepository extends BookRepository {
 }
 
 void main() {
-  test('Pinjaman tanpa detail katalog menggunakan sampul lokal', () {
+  test('Kategori dan gambar ruangan serta acara berasal dari server', () {
+    const url = 'https://media.example/foto.png';
+    final room = Room.fromApiJson({
+      'name': 'Podcast',
+      'category': 'Belajar',
+      'imageUrl': url,
+    }, []);
+    expect(room.category, 'Belajar');
+    expect(room.imageUrl, url);
+    expect(room.imageAsset, isNull);
+    expect(EventItem.fromJson({'imageKey': 'news1'}).imageAsset, isNull);
+    expect(EventItem.fromJson({'imageUrl': url}).imageUrl, url);
+    expect(BookModel.fromJson({'coverUrl': url}).resolvedCover, url);
+  });
+  test('Pinjaman tanpa detail katalog menggunakan URL dari server', () {
     for (final entry in covers.entries) {
-      final path = 'assets/images/Books/${entry.key}.jpg';
+      final path = 'https://media.example/${entry.key}.jpg';
       final loan = LoanModel.fromJson({
-        'book': {'title': entry.value, 'coverKey': entry.key},
+        'book': {'title': entry.value, 'coverKey': entry.key, 'coverUrl': path},
         'borrowedAt': '2026-12-24',
         'dueAt': '2026-12-31',
       });
@@ -59,14 +78,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     for (final entry in covers.entries) {
-      final asset = AssetImage('assets/images/Books/${entry.key}.jpg');
+      final asset = NetworkImage('https://media.example/${entry.key}.jpg');
       final image = find.image(asset).last;
       expect(find.text(entry.value), findsWidgets);
       expect(tester.widget<Image>(image).fit, BoxFit.contain);
-      await tester.runAsync(() => precacheImage(asset, tester.element(image)));
-      await tester.pumpAndSettle();
-      final raw = find.descendant(of: image, matching: find.byType(RawImage));
-      expect(tester.widget<RawImage>(raw).image, isNotNull);
     }
   });
 }

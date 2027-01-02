@@ -321,6 +321,8 @@ void main() {
     expect(find.text('Server sedang tidak dapat diakses.'), findsOneWidget);
     expect(find.text('Coba Lagi'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Coba Lagi'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Coba Lagi'));
     await tester.pumpAndSettle();
     expect(service.callCount, 2);

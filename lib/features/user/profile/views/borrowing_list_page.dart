@@ -541,6 +541,8 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
 
   // Info aturan peminjaman di bagian bawah
   Widget _buildRulesInfo() {
+    final rules = context.read<CatalogViewModel>().rules;
+    if (rules == null) return const Text(CatalogViewModel.missingRules);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -555,11 +557,11 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Masa pinjam 7, 14, atau 21 hari dan dapat diperpanjang '
-              '${BorrowingItem.maxExtend}x selama ${BorrowingItem.extendDays} hari. '
+              'Masa pinjam ${rules.durations.join(', ')} hari dan dapat diperpanjang '
+              '${rules.maxRenewals}x selama ${rules.renewalDays} hari. '
               'Perpanjangan hanya berlaku sebelum terlambat dan jika tidak ada '
               'reservasi anggota lain. Keterlambatan dikenakan denda '
-              '${AppFormatters.formatCurrency(BorrowingItem.finePerDay)}/hari per buku.',
+              '${AppFormatters.formatCurrency(rules.finePerDay)}/hari per buku.',
               style: const TextStyle(color: _textGrey, fontSize: 12, height: 1.4),
             ),
           ),
@@ -635,7 +637,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
                   _sheetRow('Tanggal Kembali',
                       AppFormatters.formatDate(item.returnDate!)),
                 _sheetRow('Perpanjangan',
-                    '${item.extendCount}/${BorrowingItem.maxExtend} kali'),
+                    '${item.extendCount}/${item.rules?.maxRenewals ?? '–'} kali'),
                 if (item.fine > 0)
                   _sheetRow(
                     'Denda',

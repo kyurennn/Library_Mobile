@@ -1,3 +1,4 @@
+import 'package:library_mobile/data/models/loan_rules.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/book_reservation.dart';
@@ -10,6 +11,7 @@ class LibrarySnapshot {
   final List<BookModel> books;
   final List<CategoryModel> categories;
   final List<LoanModel> myLoans;
+  final LoanRules? rules;
   final String? loanError;
   final List<BookReservation> reservations;
   final String? reservationError;
@@ -18,6 +20,7 @@ class LibrarySnapshot {
     required this.books,
     required this.categories,
     required this.myLoans,
+    this.rules = LoanRules.offline,
     this.loanError,
     this.reservations = const [],
     this.reservationError,
@@ -43,6 +46,16 @@ class BookRepository {
           return <LoanModel>[];
         });
 
+    Future<LoanRules?> loadRules() async {
+      try {
+        return await _loanService.getRules();
+      } on ApiException {
+        return null;
+      } on FormatException {
+        return null;
+      }
+    }
+
     final results = await Future.wait([
       _loanService.getMyBookReservations().catchError((Object error) {
         reservationError = error is ApiException && error.isNotFound
@@ -54,6 +67,7 @@ class BookRepository {
       _bookService.getCategories(),
       loadLoans('ACTIVE'),
       loadLoans('RETURNED'),
+      loadRules(),
     ]);
 
     final categories = results[2] as List<CategoryModel>;
@@ -64,6 +78,7 @@ class BookRepository {
     };
 
     return LibrarySnapshot(
+      rules: results[5] as LoanRules?,
       books: results[1] as List<BookModel>,
       categories: categories,
       myLoans: loans.values.toList(),
@@ -87,7 +102,7 @@ class BookRepository {
     return _bookService.getBookDetail(bookId);
   }
 
-  Future<LoanModel> createLoan({required int bookId, int durationDays = 14}) {
+  Future<LoanModel> createLoan({required int bookId, required int durationDays}) {
     return _loanService.createLoan(bookId: bookId, durationDays: durationDays);
   }
 

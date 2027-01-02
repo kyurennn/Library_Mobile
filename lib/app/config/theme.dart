@@ -30,11 +30,8 @@ class AppColors {
   static const Color successBg = Color(0xFFD1FAE5);
   static const Color warning = Color(0xFFB45309);
   static const Color warningBg = Color(0xFFFEF3C7);
-  static const Color gold = Color(0xFFD97706);
   static const Color danger = Color(0xFFDC2626);
   static const Color dangerBg = Color(0xFFFEE2E2);
-  static const Color purple = Color(0xFF6D28D9);
-  static const Color purpleBg = Color(0xFFEDE9FE);
 
   // Bayangan halus untuk kartu di latar terang
   static const Color shadow = Color(0x120F172A);
@@ -43,14 +40,6 @@ class AppColors {
 // Konfigurasi tema aplikasi (Soft Daylight Academic)
 class AppTheme {
   AppTheme._();
-
-  // Alias kompatibilitas komponen tema
-  static const Color primaryColor = AppColors.primary;
-  static const Color secondaryColor = AppColors.accent;
-  static const Color surfaceLight = AppColors.bg;
-  static const Color surfaceDark = Color(0xFF0F172A);
-  static const Color cardLight = AppColors.card;
-  static const Color cardDark = Color(0xFF1E293B);
 
   static const SystemUiOverlayStyle lightSystemUi = SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,

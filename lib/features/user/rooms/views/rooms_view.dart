@@ -1,3 +1,4 @@
+import 'package:library_mobile/features/user/rooms/widgets/room_image.dart';
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
@@ -240,18 +241,7 @@ class _RoomsViewState extends State<RoomsView> {
           SizedBox(
             height: 145,
             width: double.infinity,
-            child: Image.asset(
-              room.imageAsset,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                color: AppColors.subtle,
-                child: const Icon(
-                  Icons.meeting_room_outlined,
-                  color: _textGrey,
-                  size: 40,
-                ),
-              ),
-            ),
+            child: RoomImage(room),
           ),
           Padding(
             padding: const EdgeInsets.all(14.0),

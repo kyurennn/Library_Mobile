@@ -1,3 +1,4 @@
+import 'package:library_mobile/data/models/server_image_url.dart';
 // Model data ruangan, sesi reservasi, dan riwayat reservasi ruangan
 
 enum SessionStatus { available, booked, passed }
@@ -56,7 +57,8 @@ class Room {
   final String name;
   final String category;
   final String location;
-  final String imageAsset;
+  final String? imageAsset;
+  final String? imageUrl;
   final List<String> facilities;
   final int minCapacity;
   final int maxCapacity;
@@ -73,7 +75,8 @@ class Room {
     required this.name,
     required this.category,
     required this.location,
-    required this.imageAsset,
+    this.imageAsset,
+    this.imageUrl,
     required this.facilities,
     required this.minCapacity,
     required this.maxCapacity,
@@ -95,6 +98,7 @@ class Room {
       category: category,
       location: location,
       imageAsset: imageAsset,
+      imageUrl: imageUrl,
       facilities: facilities,
       minCapacity: minCapacity,
       maxCapacity: maxCapacity,
@@ -118,7 +122,7 @@ class Room {
     final rawId = (json['id'] as num?)?.toInt();
     final code = (json['code'] as String?) ?? 'room-${rawId ?? 0}';
     final name = (json['name'] as String?) ?? 'Ruangan';
-    final type = ((json['type'] as String?) ?? '').toUpperCase();
+    final category = (json['category'] as String?)?.trim();
     final bookedIds = ((json['bookedSlotIds'] as List<dynamic>?) ?? const [])
         .map((e) => (e as num).toInt())
         .toSet();
@@ -149,11 +153,11 @@ class Room {
       id: code,
       apiId: rawId,
       name: name,
-      category: _categoryFromType(type, name),
+      category: category == null || category.isEmpty ? 'Ruangan' : category,
       location: (json['location'] as String?)?.trim().isNotEmpty == true
           ? (json['location'] as String).trim()
           : 'Open Library Telkom University',
-      imageAsset: _imageAssetForRoom(type, name),
+      imageUrl: serverImageUrl(json['imageUrl']),
       facilities: facilities,
       minCapacity: minCap,
       maxCapacity: maxCap,
@@ -161,24 +165,6 @@ class Room {
       maxQuotaHours: 2,
       sessions: sessions,
     );
-  }
-
-  static String _categoryFromType(String type, String name) {
-    final lower = name.toLowerCase();
-    if (lower.contains('podcast')) return 'Podcast Studio';
-    if (type == 'PRIVATE' || lower.contains('private') || lower.contains('silent')) {
-      return 'Ruang Pribadi';
-    }
-    return 'Ruang Diskusi';
-  }
-
-  static String _imageAssetForRoom(String type, String name) {
-    final lower = name.toLowerCase();
-    if (lower.contains('podcast')) return 'assets/images/Rooms/Podcast.png';
-    if (type == 'PRIVATE' || lower.contains('private') || lower.contains('silent')) {
-      return 'assets/images/Rooms/SilentBox.jpg';
-    }
-    return 'assets/images/Rooms/Ruang3A.png';
   }
 
   static int _sessionHoursFromSlots(List<RoomSession> sessions) {
@@ -202,6 +188,9 @@ class RoomReservationItem {
   final String? note;
   final String status; // PENDING | APPROVED | REJECTED
   final DateTime? submittedAt;
+  // Pemesan, ditampilkan di halaman petugas
+  final String requesterName;
+  final String requesterCode;
 
   const RoomReservationItem({
     required this.id,
@@ -215,6 +204,8 @@ class RoomReservationItem {
     this.note,
     required this.status,
     this.submittedAt,
+    this.requesterName = 'Anggota',
+    this.requesterCode = '',
   });
 
   factory RoomReservationItem.fromJson(Map<String, dynamic> json) {
@@ -232,6 +223,8 @@ class RoomReservationItem {
       submittedAt: json['submittedAt'] is String
           ? DateTime.tryParse(json['submittedAt'] as String)
           : null,
+      requesterName: json['name'] as String? ?? 'Anggota',
+      requesterCode: json['memberId'] as String? ?? '',
     );
   }
 
@@ -240,4 +233,23 @@ class RoomReservationItem {
         'REJECTED' => 'Ditolak',
         _ => 'Menunggu',
       };
+
+  // Sama dengan aturan server: PENDING/APPROVED dan sebelum jam mulai sesi (WIB)
+  bool canCancelAt(DateTime now) {
+    if (status != 'PENDING' && status != 'APPROVED') return false;
+    final dateMatch = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(date.trim());
+    final timeMatch = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(time);
+    if (dateMatch == null || timeMatch == null) return false;
+    final year = int.parse(dateMatch.group(1)!);
+    final month = int.parse(dateMatch.group(2)!);
+    final day = int.parse(dateMatch.group(3)!);
+    final hour = int.parse(timeMatch.group(1)!);
+    final minute = int.parse(timeMatch.group(2)!);
+    if (hour > 23 || minute > 59) return false;
+    final start = DateTime(year, month, day, hour, minute);
+    if (start.year != year || start.month != month || start.day != day) {
+      return false;
+    }
+    return now.isBefore(start);
+  }
 }

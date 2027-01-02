@@ -6,12 +6,15 @@ import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
 import 'package:library_mobile/data/models/room_model.dart';
 import 'package:library_mobile/data/services/room_service.dart';
+import 'package:library_mobile/features/user/reservation/widgets/date_strip.dart';
 
-// Sheet riwayat reservasi ruangan milik anggota (GET /api/reservations)
+// Sheet riwayat reservasi ruangan milik anggota (GET & DELETE /api/reservations)
 Future<void> showReservationHistorySheet(
   BuildContext context, {
   RoomService? roomService,
   AuthSession? authSession,
+  DateTime Function() clock = ReservationDates.now,
+  VoidCallback? onChanged,
 }) {
   FocusManager.instance.primaryFocus?.unfocus();
   return showModalBottomSheet<void>(
@@ -24,6 +27,8 @@ Future<void> showReservationHistorySheet(
     builder: (_) => _ReservationHistorySheet(
       roomService: roomService ?? RoomService(),
       authSession: authSession ?? AuthSession.instance,
+      clock: clock,
+      onChanged: onChanged,
     ),
   );
 }
@@ -32,10 +37,14 @@ class _ReservationHistorySheet extends StatefulWidget {
   const _ReservationHistorySheet({
     required this.roomService,
     required this.authSession,
+    required this.clock,
+    this.onChanged,
   });
 
   final RoomService roomService;
   final AuthSession authSession;
+  final DateTime Function() clock;
+  final VoidCallback? onChanged;
 
   @override
   State<_ReservationHistorySheet> createState() =>
@@ -46,9 +55,13 @@ class _ReservationHistorySheetState extends State<_ReservationHistorySheet> {
   List<RoomReservationItem> _items = const [];
   bool _loading = true;
   String? _error;
+  int? _cancellingId;
+  String? _notice;
+  bool _noticeIsError = false;
 
-  bool get _isOffline =>
-      widget.authSession.isOffline;
+  bool get _isOffline => widget.authSession.isOffline;
+
+  bool get _canCancelRole => !_isOffline && widget.authSession.isMember;
 
   @override
   void initState() {
@@ -56,12 +69,13 @@ class _ReservationHistorySheetState extends State<_ReservationHistorySheet> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool keepNotice = false}) async {
     if (_isOffline) {
       setState(() {
         _loading = false;
         _items = const [];
         _error = null;
+        if (!keepNotice) _notice = null;
       });
       return;
     }
@@ -69,6 +83,7 @@ class _ReservationHistorySheetState extends State<_ReservationHistorySheet> {
     setState(() {
       _loading = true;
       _error = null;
+      if (!keepNotice) _notice = null;
     });
 
     try {
@@ -93,6 +108,80 @@ class _ReservationHistorySheetState extends State<_ReservationHistorySheet> {
     }
   }
 
+  Future<void> _confirmCancel(RoomReservationItem item, String dateText) async {
+    if (_cancellingId != null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.card,
+        scrollable: true,
+        title: const Text(
+          'Batalkan reservasi?',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: Text(
+          'Reservasi ${item.roomName} pada $dateText (${item.time}) akan dibatalkan.',
+          style: const TextStyle(color: AppColors.textSecondary, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text(
+              'Kembali',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text(
+              'Ya, batalkan',
+              style: TextStyle(color: AppColors.danger),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+
+    setState(() {
+      _cancellingId = item.id;
+      _notice = null;
+    });
+
+    try {
+      await widget.roomService.cancelReservation(item.id);
+      if (!mounted) return;
+      setState(() {
+        _items = _items.where((entry) => entry.id != item.id).toList();
+        _cancellingId = null;
+        _notice = 'Reservasi ${item.roomName} berhasil dibatalkan.';
+        _noticeIsError = false;
+      });
+      widget.onChanged?.call();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _cancellingId = null;
+        _notice = e.message;
+        _noticeIsError = true;
+      });
+      if (e.statusCode == 404 || e.statusCode == 409) {
+        await _load(keepNotice: true);
+        widget.onChanged?.call();
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _cancellingId = null;
+        _notice = 'Gagal membatalkan reservasi ruangan.';
+        _noticeIsError = true;
+      });
+    }
+  }
+
   (Color, Color) _statusColors(String status) => switch (status) {
         'APPROVED' => (AppColors.success, AppColors.successBg),
         'REJECTED' => (AppColors.danger, AppColors.dangerBg),
@@ -101,6 +190,8 @@ class _ReservationHistorySheetState extends State<_ReservationHistorySheet> {
 
   @override
   Widget build(BuildContext context) {
+    final now = widget.clock();
+
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.75,
@@ -141,7 +232,7 @@ class _ReservationHistorySheetState extends State<_ReservationHistorySheet> {
                 ),
                 IconButton(
                   tooltip: 'Segarkan riwayat',
-                  onPressed: _loading ? null : _load,
+                  onPressed: _loading || _cancellingId != null ? null : _load,
                   icon: const Icon(
                     Icons.refresh_rounded,
                     color: AppColors.primary,
@@ -150,6 +241,38 @@ class _ReservationHistorySheetState extends State<_ReservationHistorySheet> {
                 ),
               ],
             ),
+            if (_notice != null) ...[
+              const SizedBox(height: 6),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: _noticeIsError
+                      ? AppColors.dangerBg
+                      : AppColors.successBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: (_noticeIsError
+                            ? AppColors.danger
+                            : AppColors.success)
+                        .withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Text(
+                  _notice!,
+                  style: TextStyle(
+                    color: _noticeIsError
+                        ? AppColors.danger
+                        : AppColors.success,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             if (_loading)
               const Padding(
@@ -244,6 +367,9 @@ class _ReservationHistorySheetState extends State<_ReservationHistorySheet> {
                     final dateText = parsedDate != null
                         ? AppFormatters.formatDate(parsedDate)
                         : item.date;
+                    final canCancel =
+                        _canCancelRole && item.canCancelAt(now);
+                    final isCancelling = _cancellingId == item.id;
 
                     return Container(
                       padding: const EdgeInsets.all(12),
@@ -310,6 +436,54 @@ class _ReservationHistorySheetState extends State<_ReservationHistorySheet> {
                               style: const TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 12,
+                              ),
+                            ),
+                          ],
+                          if (canCancel) ...[
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: OutlinedButton.icon(
+                                onPressed: _cancellingId != null
+                                    ? null
+                                    : () => _confirmCancel(item, dateText),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.danger,
+                                  side: BorderSide(
+                                    color: AppColors.danger
+                                        .withValues(alpha: 0.45),
+                                  ),
+                                  minimumSize: const Size(0, 34),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                icon: isCancelling
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: AppColors.danger,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.cancel_outlined,
+                                        size: 16,
+                                      ),
+                                label: Text(
+                                  isCancelling
+                                      ? 'Membatalkan...'
+                                      : 'Batalkan Reservasi',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ),
                             ),
                           ],

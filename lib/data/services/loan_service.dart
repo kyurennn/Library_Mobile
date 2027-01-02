@@ -1,3 +1,4 @@
+import 'package:library_mobile/data/models/loan_rules.dart';
 import 'package:library_mobile/core/constants/api_endpoints.dart';
 import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/data/models/book_reservation.dart';
@@ -7,6 +8,12 @@ class LoanService {
   LoanService({ApiClient? client}) : _client = client ?? ApiClient.instance;
 
   final ApiClient _client;
+
+  Future<LoanRules> getRules() async {
+    final data = await _client.get('${ApiEndpoints.loans}/rules');
+    if (data is! Map<String, dynamic>) throw const FormatException('Aturan tidak tersedia.');
+    return LoanRules.fromJson(data);
+  }
 
   Future<List<LoanModel>> getMyLoans({String? status}) async {
     final data = await _client.get(
@@ -30,14 +37,14 @@ class LoanService {
 
   Future<LoanModel> createLoan({
     required int bookId,
-    int durationDays = 14,
+    int? durationDays,
     int? memberId,
   }) async {
     final data = await _client.post(
       ApiEndpoints.loans,
       body: {
         'bookId': bookId,
-        'durationDays': durationDays,
+        'durationDays': ?durationDays,
         'memberId': ?memberId,
       },
     ) as Map<String, dynamic>;
