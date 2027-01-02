@@ -10,14 +10,11 @@ import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
 import 'package:library_mobile/data/repositories/member_library.dart';
-import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
 import 'package:library_mobile/features/user/map/view_models/location_view_model.dart';
 import 'package:library_mobile/features/user/map/widgets/campus_map.dart';
 import 'package:library_mobile/features/user/map/widgets/friend_avatar.dart';
-import 'package:library_mobile/features/user/notifications/views/notifications_view.dart';
-import 'package:provider/provider.dart';
 
 // Halaman peta live interaktif Open Library Telkom University
 class MapView extends StatefulWidget {
@@ -538,13 +535,6 @@ class _MapViewState extends State<MapView> {
   }
 
   Widget _buildHeader() {
-    CatalogViewModel? catalogVm;
-    try {
-      catalogVm = context.watch<CatalogViewModel>();
-    } catch (_) {
-      catalogVm = null;
-    }
-
     return Row(
       children: [
         Container(
@@ -583,16 +573,10 @@ class _MapViewState extends State<MapView> {
           ),
         ),
         ListenableBuilder(
-          listenable: Listenable.merge([
-            MemberLibrary.instance,
-            NotificationsView.readIds,
-          ]),
+          listenable: MemberLibrary.instance,
           builder: (context, _) {
-            final hasUnread = catalogVm != null
-                ? NotificationsView.unreadCount(catalogVm) > 0
-                : MemberLibrary.instance.offline
-                ? MemberLibrary.instance.requests.isNotEmpty
-                : MemberLibrary.instance.unreadNotificationCount > 0;
+            final hasUnread =
+                MemberLibrary.instance.unreadNotificationCount > 0;
             return Stack(
               clipBehavior: Clip.none,
               children: [

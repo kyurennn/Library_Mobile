@@ -14,7 +14,6 @@ import 'package:library_mobile/data/services/event_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/shared/catalog/widgets/return_book_sheet.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
-import 'package:library_mobile/features/user/notifications/views/notifications_view.dart';
 import 'package:library_mobile/features/user/profile/views/borrowing_list_page.dart';
 import 'package:library_mobile/features/user/profile/widgets/extend_loan_dialog.dart';
 import 'package:provider/provider.dart';
@@ -137,7 +136,7 @@ class _HomeViewState extends State<HomeView> {
   // Header: avatar pengguna, nama, ID kartu, dan notifikasi
   Widget _buildHeader(BuildContext context) {
     // Ikuti perubahan state agar nama & ID kartu otomatis sinkron setelah sesi API aktif
-    final vm = context.watch<CatalogViewModel>();
+    context.watch<CatalogViewModel>();
     final firstName = MemberCard.firstName;
     final cardNumber = MemberCard.displayNumber;
 
@@ -198,12 +197,10 @@ class _HomeViewState extends State<HomeView> {
           ),
         ),
         ListenableBuilder(
-          listenable: Listenable.merge([
-            MemberLibrary.instance,
-            NotificationsView.readIds,
-          ]),
+          listenable: MemberLibrary.instance,
           builder: (context, _) {
-            final hasUnread = NotificationsView.unreadCount(vm) > 0;
+            final hasUnread =
+                MemberLibrary.instance.unreadNotificationCount > 0;
             return Stack(
               clipBehavior: Clip.none,
               children: [

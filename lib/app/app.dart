@@ -4,6 +4,7 @@ import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/services/auth_service.dart';
+import 'package:library_mobile/data/services/presence_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:provider/provider.dart';
 
@@ -23,6 +24,8 @@ class _AppState extends State<App> {
   late final CatalogViewModel _vm;
   late final bool _ownsVm;
   late final String _initialRoute;
+  final _presence = PresenceService();
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
@@ -44,6 +47,13 @@ class _AppState extends State<App> {
     }
     session.addListener(_onSessionChanged);
 
+    // Status online teman: berjalan selama aplikasi terbuka dan sudah login
+    _lifecycle = AppLifecycleListener(
+      onPause: _presence.pause,
+      onResume: _presence.start,
+    );
+    _presence.start();
+
     // Ada sesi tersimpan: muat data dan segarkan profil di latar belakang
     if (_ownsVm && session.isAuthenticated && session.isMember) {
       _vm.ensureLoaded();
@@ -54,6 +64,11 @@ class _AppState extends State<App> {
   }
 
   void _onSessionChanged() {
+    if (AuthSession.instance.isAuthenticated) {
+      _presence.start();
+    } else {
+      _presence.stop();
+    }
     // Sesi berakhir (token kedaluwarsa): kembali ke login dengan pemberitahuan
     if (AuthSession.instance.takeExpired()) {
       _vm.reset();
@@ -68,6 +83,8 @@ class _AppState extends State<App> {
   @override
   void dispose() {
     AuthSession.instance.removeListener(_onSessionChanged);
+    _lifecycle.dispose();
+    _presence.stop();
     if (_ownsVm) _vm.dispose();
     super.dispose();
   }

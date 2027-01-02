@@ -10,14 +10,12 @@ import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/models/book_model.dart';
-import 'package:library_mobile/data/models/book_reservation.dart';
 import 'package:library_mobile/data/models/friend_model.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
 import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/data/models/user_model.dart';
 import 'package:library_mobile/data/repositories/book_repository.dart';
 import 'package:library_mobile/data/repositories/member_library.dart';
-import 'package:library_mobile/data/repositories/read_reminders.dart';
 import 'package:library_mobile/data/services/friend_service.dart';
 import 'package:library_mobile/data/services/notification_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
@@ -31,10 +29,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _StubRepository extends BookRepository {
   final books = SampleModel.sampleList.map(BookModel.fromSampleModel).toList();
   final List<LoanModel> loans;
-  final List<BookReservation> reservations;
-  String? loanError;
 
-  _StubRepository({this.loans = const [], this.reservations = const []});
+  _StubRepository({this.loans = const []});
 
   @override
   Future<LibrarySnapshot> fetchLibrarySnapshot() async {
@@ -42,8 +38,6 @@ class _StubRepository extends BookRepository {
       books: books,
       categories: const [],
       myLoans: loans,
-      loanError: loanError,
-      reservations: reservations,
     );
   }
 }
@@ -70,7 +64,6 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     server = (_) async => http.Response('[]', 200);
     FriendDummy.reset();
-    NotificationsView.resetReadState();
   });
 
   void signInMember() {
@@ -133,123 +126,80 @@ void main() {
     expect(find.text('Daftar (5)'), findsOneWidget);
   });
 
-  testWidgets('NotificationsView inbox integrates items and mark all read', (
+  Map<String, dynamic> row(int id, String type, String key, String title) => {
+        'id': id,
+        'type': type,
+        'key': key,
+        'title': title,
+        'message': 'Pesan $id',
+        'isRead': false,
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+      };
+
+  testWidgets('Semua pengingat tampil dari server dan bisa ditandai dibaca', (
     tester,
   ) async {
-    final now = DateTime.now();
-    final sampleBook = BookModel.fromSampleModel(SampleModel.sampleList.first);
-    final repo = _StubRepository(
-      loans: [
-        LoanModel.fromJson({
-          'id': 11,
-          'bookId': sampleBook.id,
-          'borrowedAt': now.subtract(const Duration(days: 6)).toIso8601String(),
-          'dueAt': now.add(const Duration(days: 1)).toIso8601String(),
-          'status': 'ACTIVE',
-          'renewalCount': 0,
-        }),
-      ],
-      reservations: [
-        BookReservation(
-          id: 22,
-          position: 1,
-          memberId: 1,
-          createdAt: now,
-          book: sampleBook,
-        ),
-      ],
-    );
-    final vm = CatalogViewModel(repository: repo);
-    await vm.ensureLoaded();
-    AuthSession.instance.startOffline();
-
-    await tester.pumpWidget(_wrapApp(vm, const NotificationsView()));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Notifikasi'), findsOneWidget);
-    expect(find.text('JATUH TEMPO'), findsOneWidget);
-    expect(find.text('RESERVASI'), findsOneWidget);
-    expect(find.text('PERMINTAAN TEMAN'), findsWidgets);
-    expect(find.text('Hari Ini'), findsOneWidget);
-    expect(find.text('4 belum dibaca'), findsOneWidget);
-
-    await tester.tap(find.text('Tandai semua'));
-    await tester.pumpAndSettle();
-    expect(find.text('Semua sudah dibaca'), findsOneWidget);
-
-    await tester.tap(find.text('Dina Kartika ingin berteman'));
-    await tester.pumpAndSettle();
-    expect(find.byType(FriendsView), findsOneWidget);
-  });
-
-  testWidgets('Pengingat pinjaman dan antrean ikut muncul saat online', (
-    tester,
-  ) async {
-    final books = SampleModel.sampleList.map(BookModel.fromSampleModel).toList();
-    final today = DateTime.now();
-    LoanModel loan(int id, BookModel book, int daysLeft) => LoanModel.fromJson({
-          'id': id,
-          'bookId': book.id,
-          'book': {'id': book.id, 'title': book.title},
-          'borrowedAt': '2026-12-01',
-          'dueAt': today.add(Duration(days: daysLeft)).toIso8601String(),
-          'lateDays': daysLeft < 0 ? -daysLeft : 0,
-          'status': 'ACTIVE',
-        });
-    BookReservation queue(int id, BookModel book) => BookReservation(
-          id: id,
-          position: 1,
-          memberId: 4,
-          createdAt: today,
-          book: book,
-        );
-
-    final repo = _StubRepository(
-      loans: [loan(1, books[0], -2), loan(2, books[1], 3), loan(3, books[2], 9)],
-      reservations: [queue(1, books[3]), queue(2, books[4])],
-    );
-    repo.books[4] = books[4].copyWith(availableCopies: 0);
     signInMember();
     final requests = <String>[];
     server = (request) async {
       requests.add('${request.method} ${request.url.path}');
-      return request.method == 'GET'
-          ? friendRequestInbox()
-          : http.Response('', 204);
+      if (request.method != 'GET') return http.Response('', 204);
+      if (request.url.path != '/api/notifications') {
+        return http.Response('[]', 200);
+      }
+      return http.Response(
+        jsonEncode([
+          row(1, 'LOAN_DUE', 'loan-due:1:2027-01-05', 'Laskar Pelangi'),
+          row(2, 'RESERVATION', 'book-ready:2', 'Bumi Manusia'),
+          row(3, 'RESERVATION', 'room-approved:3', 'Reservasi disetujui'),
+          row(4, 'FRIEND_REQUEST', 'friend-request:4', 'Dina ingin berteman'),
+        ]),
+        200,
+      );
     };
-    final vm = CatalogViewModel(repository: repo);
+    final vm = CatalogViewModel(repository: _StubRepository());
     await vm.ensureLoaded();
-
     tester.view.physicalSize = const Size(430, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_wrapApp(vm, const NotificationsView()));
     await tester.pumpAndSettle();
 
-    // Pinjaman yang masih lama dan antrean yang belum dapat giliran tidak ikut
-    expect(find.text('JATUH TEMPO'), findsNWidgets(2));
-    expect(find.text('RESERVASI'), findsOneWidget);
-    expect(find.text('PERMINTAAN TEMAN'), findsOneWidget);
-    expect(find.text('4 belum dibaca'), findsOneWidget);
+    for (final label in [
+      'JATUH TEMPO',
+      'RESERVASI',
+      'RUANGAN',
+      'PERMINTAAN TEMAN',
+      'Hari Ini',
+      '4 belum dibaca',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+
+    // Kabar ruangan membuka riwayat reservasi ruangan, bukan antrean buku
+    await tester.tap(find.text('Reservasi disetujui'));
+    await tester.pumpAndSettle();
+    expect(requests, contains('PATCH /api/notifications/3/read'));
+    expect(requests, contains('GET /api/reservations'));
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('3 belum dibaca'), findsOneWidget);
 
     await tester.tap(find.text('Tandai semua'));
     await tester.pumpAndSettle();
     expect(find.text('Semua sudah dibaca'), findsOneWidget);
     expect(requests, contains('PATCH /api/notifications/read-all'));
 
-    // Tetap terbaca setelah aplikasi ditutup lalu dibuka lagi
-    NotificationsView.resetReadState();
-    expect(NotificationsView.unreadCount(vm), 3);
-    await ReadReminders.instance.restore();
-    expect(NotificationsView.unreadCount(vm), 0);
+    await tester.tap(find.text('Dina ingin berteman'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FriendsView), findsOneWidget);
   });
 
-  testWidgets('Pengingat tetap tampil saat inbox dari server gagal dimuat', (
+  testWidgets('HP tidak membuat pengingat sendiri dari data pinjaman', (
     tester,
   ) async {
     final book = BookModel.fromSampleModel(SampleModel.sampleList.first);
     signInMember();
-    server = (_) async => http.Response('{"message":"Server sibuk"}', 500);
     final vm = CatalogViewModel(
       repository: _StubRepository(
         loans: [
@@ -266,8 +216,15 @@ void main() {
     await vm.ensureLoaded();
     await tester.pumpWidget(_wrapApp(vm, const NotificationsView()));
     await tester.pumpAndSettle();
+    expect(find.text('Belum ada pesan inbox'), findsOneWidget);
+  });
 
-    expect(find.text('JATUH TEMPO'), findsOneWidget);
+  testWidgets('Inbox yang gagal dimuat bisa dicoba lagi', (tester) async {
+    signInMember();
+    server = (_) async => http.Response('{"message":"Server sibuk"}', 500);
+    final vm = CatalogViewModel(repository: _StubRepository());
+    await tester.pumpWidget(_wrapApp(vm, const NotificationsView()));
+    await tester.pumpAndSettle();
     expect(find.text('Inbox notifikasi gagal dimuat.'), findsOneWidget);
 
     server = (_) async => friendRequestInbox();
@@ -275,23 +232,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Inbox notifikasi gagal dimuat.'), findsNothing);
     expect(find.text('PERMINTAAN TEMAN'), findsOneWidget);
-  });
-
-  testWidgets('Notifikasi memberi tahu kalau data pinjaman gagal dimuat', (
-    tester,
-  ) async {
-    signInMember();
-    final repo = _StubRepository()..loanError = 'Data pinjamanmu gagal dimuat.';
-    final vm = CatalogViewModel(repository: repo);
-    await vm.ensureLoaded();
-    await tester.pumpWidget(_wrapApp(vm, const NotificationsView()));
-    await tester.pumpAndSettle();
-    expect(find.text('Data pinjamanmu gagal dimuat.'), findsOneWidget);
-
-    repo.loanError = null;
-    await tester.tap(find.text('Coba lagi'));
-    await tester.pumpAndSettle();
-    expect(find.text('Belum ada pesan inbox'), findsOneWidget);
   });
 
   test('Notifikasi terbaca tidak dikembalikan oleh jawaban server yang telat', () async {

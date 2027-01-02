@@ -292,10 +292,10 @@ void main() {
     expect(location.isSharing, isTrue);
   });
 
-  test('logout menghapus posisi sebelum sesi dibersihkan', () async {
+  test('logout menghapus posisi dan status online sebelum sesi dibersihkan', () async {
     AuthService(client: client).logout();
     await idle();
-    expect(requests, ['DELETE /locations/me']);
+    expect(requests, ['DELETE /locations/me', 'DELETE /presence']);
     expect(location.isSharing, isFalse);
   });
 

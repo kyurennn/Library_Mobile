@@ -5,6 +5,7 @@ import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/models/user_model.dart';
 import 'package:library_mobile/data/services/location_service.dart';
+import 'package:library_mobile/data/services/presence_service.dart';
 
 class AuthService {
   AuthService({ApiClient? client, AuthSession? session})
@@ -106,11 +107,16 @@ class AuthService {
   }
 
   void logout() {
-    // Posisi di Live Map dihapus selagi token masih ada
+    // Posisi di Live Map dan status online dihapus selagi token masih ada
     if (_session.isAuthenticated && !_session.isOffline && _session.isMember) {
       unawaited(
         LocationService(client: _client)
             .deleteMyLocation()
+            .catchError((Object _) {}),
+      );
+      unawaited(
+        PresenceService(client: _client)
+            .goOffline()
             .catchError((Object _) {}),
       );
     }
