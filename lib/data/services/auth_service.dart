@@ -92,6 +92,24 @@ class AuthService {
     return user;
   }
 
+  // Server membalas profil terbaru, jadi foto langsung berganti di semua halaman
+  Future<UserModel> uploadAvatar(List<int> bytes) async => _saveAvatar(
+    await _client.upload(
+      ApiEndpoints.myAvatar,
+      bytes: bytes,
+      filename: 'avatar',
+    ),
+  );
+
+  Future<UserModel> deleteAvatar() async =>
+      _saveAvatar(await _client.delete(ApiEndpoints.myAvatar));
+
+  UserModel _saveAvatar(dynamic data) {
+    final user = UserModel.fromJson(data as Map<String, dynamic>);
+    _session.updateUser(user);
+    return user;
+  }
+
   Future<void> changePassword({
     required String currentPassword,
     required String newPassword,
