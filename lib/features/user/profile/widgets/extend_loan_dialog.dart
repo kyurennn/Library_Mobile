@@ -13,11 +13,9 @@ Future<void> confirmExtendLoan(BuildContext context, BorrowingItem item) async {
     builder: (dialogContext) => AlertDialog(
       scrollable: true,
       backgroundColor: AppColors.card,
-      title: Text(
-        vm.isUsingFallback
-            ? 'Simulasi perpanjangan offline'
-            : 'Perpanjang Peminjaman',
-        style: const TextStyle(
+      title: const Text(
+        'Perpanjang Peminjaman',
+        style: TextStyle(
           color: AppColors.textPrimary,
           fontSize: 18,
           fontWeight: FontWeight.bold,

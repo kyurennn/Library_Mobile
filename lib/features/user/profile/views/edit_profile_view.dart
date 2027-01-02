@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
+import 'package:library_mobile/core/widgets/member_avatar.dart';
 import 'package:library_mobile/data/services/auth_service.dart';
 
-// Halaman ubah profil (username, email) dan ganti password
+// Halaman ubah profil (foto, username, email) dan ganti password
 class EditProfileView extends StatefulWidget {
-  const EditProfileView({super.key});
+  const EditProfileView({super.key, this.pickPhoto});
+
+  // Bisa diganti saat pengujian; bawaannya membuka galeri/kamera HP
+  final Future<XFile?> Function(ImageSource source)? pickPhoto;
 
   @override
   State<EditProfileView> createState() => _EditProfileViewState();
@@ -33,6 +38,10 @@ class _EditProfileViewState extends State<EditProfileView> {
   final _confirmController = TextEditingController();
   final _authService = AuthService();
 
+  // Sama dengan batas di server
+  static const _maxPhotoBytes = 2 * 1024 * 1024;
+
+  bool _savingPhoto = false;
   bool _savingProfile = false;
   bool _savingPassword = false;
   bool _obscure = true;
@@ -64,6 +73,106 @@ class _EditProfileViewState extends State<EditProfileView> {
           backgroundColor: error ? AppColors.danger : AppColors.success,
         ),
       );
+  }
+
+  // Foto dikecilkan dan dikompres, jadi hasil kamera pun biasanya jauh di bawah 2 MB
+  Future<XFile?> _pickFromDevice(ImageSource source) => ImagePicker().pickImage(
+    source: source,
+    maxWidth: 1024,
+    maxHeight: 1024,
+    imageQuality: 85,
+  );
+
+  Future<void> _changePhoto(ImageSource source) => _runPhoto(() async {
+    final photo = await (widget.pickPhoto ?? _pickFromDevice)(source);
+    if (photo == null) return null;
+    final bytes = await photo.readAsBytes();
+    if (bytes.length > _maxPhotoBytes) {
+      throw const ApiException('Ukuran foto maksimal 2 MB.');
+    }
+    await _authService.uploadAvatar(bytes);
+    return 'Foto profil berhasil diganti.';
+  });
+
+  Future<void> _deletePhoto() => _runPhoto(() async {
+    await _authService.deleteAvatar();
+    return 'Foto profil dihapus.';
+  });
+
+  // Mengembalikan pesan sukses, atau null kalau pengguna batal memilih
+  Future<void> _runPhoto(Future<String?> Function() action) async {
+    setState(() => _savingPhoto = true);
+    try {
+      final message = await action();
+      if (mounted && message != null) _toast(message);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      _toast(
+        e.statusCode == 404
+            ? 'Server belum diperbarui untuk fitur ini.'
+            : e.message,
+        error: true,
+      );
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      _toast(
+        e.code.contains('access_denied')
+            ? 'Izinkan akses kamera/galeri di pengaturan HP.'
+            : 'Foto tidak bisa dibuka.',
+        error: true,
+      );
+    } catch (_) {
+      if (mounted) _toast('Gagal mengganti foto profil.', error: true);
+    } finally {
+      if (mounted) setState(() => _savingPhoto = false);
+    }
+  }
+
+  Future<void> _showPhotoOptions(bool hasPhoto) async {
+    FocusScope.of(context).unfocus();
+    final action = await showModalBottomSheet<VoidCallback>(
+      context: context,
+      backgroundColor: _card,
+      builder: (sheet) {
+        Widget option(
+          IconData icon,
+          String label,
+          VoidCallback action, {
+          Color color = _text,
+        }) => ListTile(
+          leading: Icon(icon, color: color),
+          title: Text(label, style: TextStyle(color: color)),
+          onTap: () => Navigator.pop(sheet, action),
+        );
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                option(
+                  Icons.photo_library_outlined,
+                  'Pilih dari galeri',
+                  () => _changePhoto(ImageSource.gallery),
+                ),
+                option(
+                  Icons.photo_camera_outlined,
+                  'Ambil foto',
+                  () => _changePhoto(ImageSource.camera),
+                ),
+                if (hasPhoto)
+                  option(
+                    Icons.delete_outline_rounded,
+                    'Hapus foto',
+                    _deletePhoto,
+                    color: AppColors.danger,
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (mounted) action?.call();
   }
 
   Future<void> _saveProfile() async {
@@ -143,7 +252,6 @@ class _EditProfileViewState extends State<EditProfileView> {
   @override
   Widget build(BuildContext context) {
     final user = AuthSession.instance.currentUser;
-    final editable = user != null && !AuthSession.instance.isOffline;
 
     return Scaffold(
       backgroundColor: _bg,
@@ -157,7 +265,7 @@ class _EditProfileViewState extends State<EditProfileView> {
           style: TextStyle(color: _text, fontWeight: FontWeight.bold),
         ),
       ),
-      body: editable ? _buildForm(user) : _buildLocked(),
+      body: user != null ? _buildForm(user) : _buildLocked(),
     );
   }
 
@@ -249,12 +357,38 @@ class _EditProfileViewState extends State<EditProfileView> {
     );
   }
 
+  Widget _buildPhoto(bool hasPhoto) {
+    return Column(
+      children: [
+        SizedBox.square(
+          dimension: 96,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const MemberAvatar(),
+              if (_savingPhoto)
+                const CircularProgressIndicator(color: _accent),
+            ],
+          ),
+        ),
+        TextButton.icon(
+          onPressed: _savingPhoto ? null : () => _showPhotoOptions(hasPhoto),
+          style: TextButton.styleFrom(foregroundColor: _accent),
+          icon: const Icon(Icons.photo_camera_outlined, size: 18),
+          label: Text(_savingPhoto ? 'Menyimpan foto...' : 'Ganti foto'),
+        ),
+      ],
+    );
+  }
+
   Widget _buildForm(dynamic user) {
     final joined = user.joinedAt;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
       child: Column(
         children: [
+          _buildPhoto((user.avatarUrl as String?)?.isNotEmpty ?? false),
+          const SizedBox(height: 12),
           _section(
             'Informasi Akun',
             Column(

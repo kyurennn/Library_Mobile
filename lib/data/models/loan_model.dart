@@ -121,8 +121,9 @@ class LoanModel {
   bool get isFineSubmitted => fineSubmittedAt != null && finePaidAt == null;
   bool get isOverdue => isActive && effectiveLateDays() > 0;
 
-  static int get defaultDueSoonDays => (LoanRules.active ?? LoanRules.offline).dueSoonDays;
-  static int get defaultFinePerDay => (LoanRules.active ?? LoanRules.offline).finePerDay;
+  // Nol selama aturan dari server belum termuat
+  static int get defaultDueSoonDays => LoanRules.active?.dueSoonDays ?? 0;
+  static int get defaultFinePerDay => LoanRules.active?.finePerDay ?? 0;
 
   DateTime? get borrowedDate => _parseDateOnly(borrowedAt);
   DateTime? get dueDate => _parseDateOnly(dueAt);

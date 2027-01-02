@@ -10,7 +10,6 @@ class EventItem {
   // Data untuk halaman detail
   final String? headline; // judul panjang di halaman detail
   final String? publishedDate; // contoh: "04 Nov 2026"
-  final String? imageAsset;
   final String? imageUrl;
   final String? badge;
   final String? meta;
@@ -25,7 +24,6 @@ class EventItem {
     required this.locationAndTime,
     this.headline,
     this.publishedDate,
-    this.imageAsset,
     this.imageUrl,
     this.badge,
     this.meta,

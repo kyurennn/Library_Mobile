@@ -70,7 +70,7 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
   void initState() {
     super.initState();
     _ownsViewModel = widget.viewModel == null;
-    _viewModel = widget.viewModel ?? PegawaiLoansViewModel(session: _session);
+    _viewModel = widget.viewModel ?? PegawaiLoansViewModel();
     _viewModel.ensureLoaded();
   }
 
@@ -308,8 +308,7 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
                                     horizontalInset: horizontalInset,
                                   ),
                                 ),
-                                if (!vm.isOfflinePreview)
-                                  SliverToBoxAdapter(
+                                SliverToBoxAdapter(
                                     child: Padding(
                                       padding: EdgeInsets.fromLTRB(
                                         horizontalInset + 16,
@@ -514,38 +513,6 @@ class _PegawaiMainViewState extends State<PegawaiMainView> {
             height: 1.4,
           ),
         ),
-        if (vm.isOfflinePreview) ...[
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: _AthenaeumPalette.amber.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: _AthenaeumPalette.amber.withValues(alpha: 0.35),
-              ),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.cloud_off_outlined,
-                  size: 15,
-                  color: _AthenaeumPalette.amber,
-                ),
-                SizedBox(width: 6),
-                Text(
-                  'Mode Simulasi Offline · Data contoh',
-                  style: TextStyle(
-                    color: _AthenaeumPalette.amber,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ],
     );
   }

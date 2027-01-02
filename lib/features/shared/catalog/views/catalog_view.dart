@@ -322,11 +322,9 @@ class _CatalogViewState extends State<CatalogView> {
                         ),
                         const SizedBox(height: 16),
                         _buildSearchBar(vm),
-                        if (vm.isUsingFallback)
-                          const Text(CatalogViewModel.offlineMessage, style: TextStyle(color: _amber)),
-                        if (vm.errorMessage != null && !vm.isUsingFallback) ...[
+                        if (vm.errorMessage != null) ...[
                           const SizedBox(height: 12),
-                          _buildOfflineBanner(vm),
+                          _buildErrorBanner(vm),
                         ],
                         const SizedBox(height: 16),
                       ],
@@ -391,7 +389,7 @@ class _CatalogViewState extends State<CatalogView> {
     );
   }
 
-  Widget _buildOfflineBanner(CatalogViewModel vm) {
+  Widget _buildErrorBanner(CatalogViewModel vm) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(

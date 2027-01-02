@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/app/config/theme.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
 import 'package:library_mobile/data/models/library_info_model.dart';
 import 'package:library_mobile/data/services/library_service.dart';
@@ -12,13 +11,11 @@ import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
 class LibraryLocationDetailView extends StatefulWidget {
   final LibraryInfo? info;
   final LibraryService? libraryService;
-  final AuthSession? authSession;
 
   const LibraryLocationDetailView({
     super.key,
     this.info,
     this.libraryService,
-    this.authSession,
   });
 
   @override
@@ -37,16 +34,11 @@ class _LibraryLocationDetailViewState extends State<LibraryLocationDetailView> {
   LibraryInfo? _info;
   bool _loading = false;
 
-  AuthSession get _session => widget.authSession ?? AuthSession.instance;
-  bool get _isOffline => _session.isOffline;
-
   @override
   void initState() {
     super.initState();
-    _info = widget.info ?? (_isOffline ? LibraryInfo.fallback : null);
-    if (widget.info == null && !_isOffline) {
-      _loadInfo();
-    }
+    _info = widget.info;
+    if (_info == null) _loadInfo();
   }
 
   Future<void> _loadInfo() async {

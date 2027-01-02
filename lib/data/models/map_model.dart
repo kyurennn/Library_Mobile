@@ -19,13 +19,11 @@ class MapFloor {
 class MapFriend {
   final String name;
   final String location;
-  final String? avatarAsset;
   final String? avatarUrl;
 
   const MapFriend({
     required this.name,
     required this.location,
-    this.avatarAsset,
     this.avatarUrl,
   });
 }
@@ -82,21 +80,18 @@ class MapPlace {
 class MapPerson {
   final String name;
   final String zone;
-  final String? avatarAsset;
   final String? avatarUrl;
   final bool isFriend;
-  // Koordinat dari server; kosong pada data dummy (dipakai posisi zonanya)
-  final double? latitude;
-  final double? longitude;
+  final double latitude;
+  final double longitude;
 
   const MapPerson({
     required this.name,
     required this.zone,
-    this.avatarAsset,
     this.avatarUrl,
     required this.isFriend,
-    this.latitude,
-    this.longitude,
+    required this.latitude,
+    required this.longitude,
   });
 
   String get shortName => name.split(' ').first;
@@ -105,7 +100,6 @@ class MapPerson {
   MapFriend toMapFriend() => MapFriend(
         name: name,
         location: zone,
-        avatarAsset: avatarAsset,
         avatarUrl: avatarUrl,
       );
 }

@@ -57,7 +57,6 @@ class Room {
   final String name;
   final String category;
   final String location;
-  final String? imageAsset;
   final String? imageUrl;
   final List<String> facilities;
   final int minCapacity;
@@ -66,16 +65,12 @@ class Room {
   final int maxQuotaHours;
   final List<RoomSession> sessions;
 
-  // Indeks sesi bawaan (dipakai di data contoh offline)
-  final int? preselectedIndex;
-
   const Room({
     required this.id,
     this.apiId,
     required this.name,
     required this.category,
     required this.location,
-    this.imageAsset,
     this.imageUrl,
     required this.facilities,
     required this.minCapacity,
@@ -83,7 +78,6 @@ class Room {
     required this.sessionHours,
     required this.maxQuotaHours,
     required this.sessions,
-    this.preselectedIndex,
   });
 
   int get availableCount => sessions.where((s) => s.isAvailable).length;
@@ -97,7 +91,6 @@ class Room {
       name: name,
       category: category,
       location: location,
-      imageAsset: imageAsset,
       imageUrl: imageUrl,
       facilities: facilities,
       minCapacity: minCapacity,
@@ -107,7 +100,6 @@ class Room {
       sessions: [
         for (final s in sessions) s.hasStarted(date, now) ? s._asPassed() : s,
       ],
-      preselectedIndex: preselectedIndex,
     );
   }
 

@@ -119,24 +119,13 @@ class _SessionSheetState extends State<SessionSheet> {
   bool _submitting = false;
   String? _error;
 
-  bool get _isOffline =>
-      widget.authSession.isOffline;
-
   @override
   void initState() {
     super.initState();
     _people = widget.room.minCapacity;
-    final pre = widget.room.preselectedIndex;
-    if (pre != null &&
-        pre >= 0 &&
-        pre < widget.room.sessions.length &&
-        widget.room.sessions[pre].isAvailable) {
-      _selectedIndex = pre;
-    } else {
-      final firstAvailable =
-          widget.room.sessions.indexWhere((session) => session.isAvailable);
-      _selectedIndex = firstAvailable >= 0 ? firstAvailable : null;
-    }
+    final firstAvailable =
+        widget.room.sessions.indexWhere((session) => session.isAvailable);
+    _selectedIndex = firstAvailable >= 0 ? firstAvailable : null;
   }
 
   @override
@@ -179,30 +168,10 @@ class _SessionSheetState extends State<SessionSheet> {
     if (!_formKey.currentState!.validate()) return;
 
     final session = widget.room.sessions[_selectedIndex!];
-    if (!_isOffline && (widget.room.apiId == null || session.slotId == null)) {
+    if (widget.room.apiId == null || session.slotId == null) {
       setState(() => _error = 'Muat ulang ruangan dan pilih sesi dari server.');
       return;
     }
-    if (_isOffline) {
-      _close(
-        RoomReservationItem(
-          id: 0,
-          roomId: widget.room.apiId ?? 0,
-          roomName: widget.room.name,
-          slotId: session.slotId ?? 0,
-          date: RoomService.formatDateOnly(widget.date),
-          time: session.timeRange,
-          people: _people,
-          purpose: _purposeController.text.trim(),
-          note: _noteController.text.trim().isEmpty
-              ? null
-              : _noteController.text.trim(),
-          status: 'PENDING',
-        ),
-      );
-      return;
-    }
-
     setState(() {
       _submitting = true;
       _error = null;

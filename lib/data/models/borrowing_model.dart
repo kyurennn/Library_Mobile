@@ -2,7 +2,6 @@ import 'package:library_mobile/data/models/loan_rules.dart';
 // Model data peminjaman buku & denda keterlambatan
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
-import 'package:library_mobile/data/models/sample_model.dart';
 
 // Status peminjaman buku
 enum BorrowStatus { active, overdue, returned }
@@ -39,11 +38,12 @@ class BorrowingItem {
   String? finePaymentMethod;
 
   final LoanRules? rules;
-  static int get finePerDay => (LoanRules.active ?? LoanRules.offline).finePerDay;
+  // Kosong selama aturan dari server belum termuat
+  static int? get finePerDay => LoanRules.active?.finePerDay;
 
   BorrowingItem({
     required this.id,
-    this.rules = LoanRules.offline,
+    this.rules,
     this.bookId,
     this.hasOtherReservation = false,
     required this.title,
@@ -62,7 +62,7 @@ class BorrowingItem {
     this.finePaymentMethod,
   });
 
-  factory BorrowingItem.fromLoan(LoanModel loan, BookModel? book, {LoanRules? rules = LoanRules.offline}) {
+  factory BorrowingItem.fromLoan(LoanModel loan, BookModel? book, {LoanRules? rules}) {
     final summary = loan.book;
     return BorrowingItem(
       id: loan.id,
@@ -146,14 +146,20 @@ class BorrowingItem {
   // Denda yang belum lunas, termasuk yang masih menunggu konfirmasi petugas
   int get outstandingFine => fineStatus == FineStatus.paid ? 0 : fine;
 
-  // Konversi ke SampleModel untuk diteruskan ke halaman Detail
-  SampleModel toSampleModel() {
-    return SampleModel(
+  // Data awal halaman Detail, yang lalu mengambil data lengkapnya dari server
+  BookModel toBookModel() {
+    return BookModel(
       id: bookId ?? id,
       title: title,
       author: author,
-      category: category,
-      description: '',
+      categoryId: 0,
+      categoryName: category,
+      publishYear: 0,
+      shelf: location,
+      totalCopies: 0,
+      activeLoans: 0,
+      availableCopies: 0,
+      status: 'UNAVAILABLE',
       coverUrl: coverAsset,
     );
   }

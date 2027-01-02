@@ -62,9 +62,9 @@ class _ReturnBookSheetContentState extends State<_ReturnBookSheetContent> {
       builder: (dialogContext) => AlertDialog(
         backgroundColor: _cardBg,
         scrollable: true,
-        title: Text(
-          vm.isUsingFallback ? 'Simulasi pengembalian offline' : 'Kembalikan Buku?',
-          style: const TextStyle(color: _textPrimary, fontSize: 18, fontWeight: FontWeight.bold),
+        title: const Text(
+          'Kembalikan Buku?',
+          style: TextStyle(color: _textPrimary, fontSize: 18, fontWeight: FontWeight.bold),
         ),
         content: Text(
           'Ajukan pengembalian untuk "$title" (ID Pinjam #${loan.id})?'
@@ -172,7 +172,7 @@ class _ReturnBookSheetContentState extends State<_ReturnBookSheetContent> {
                           child: CircularProgressIndicator(color: _cyan),
                         ),
                       )
-                    else if (vm.errorMessage != null && !vm.isUsingFallback)
+                    else if (vm.errorMessage != null)
                       Text(
                         vm.errorMessage!,
                         style: const TextStyle(color: _textGrey),

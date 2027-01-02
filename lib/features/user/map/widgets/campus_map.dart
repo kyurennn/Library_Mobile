@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:library_mobile/app/config/theme.dart';
-import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
 import 'package:library_mobile/features/user/map/widgets/friend_avatar.dart';
 
@@ -70,7 +69,7 @@ class _CampusMapState extends State<CampusMap>
     )..repeat();
   }
 
-  // Titik gedung dari server bisa datang setelah peta terbuka
+  // Peta ikut berpindah kalau titik gedungnya berubah
   @override
   void didUpdateWidget(CampusMap oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -359,10 +358,8 @@ class _CampusMapState extends State<CampusMap>
     final markers = <Marker>[];
 
     for (final person in widget.people) {
-      final dummyZone = MapDummy.zoneByName(person.zone);
-      final latitude = person.latitude ?? dummyZone?.latitude;
-      final longitude = person.longitude ?? dummyZone?.longitude;
-      if (latitude == null || longitude == null) continue;
+      final latitude = person.latitude;
+      final longitude = person.longitude;
       if (!widget.library.contains(LatLng(latitude, longitude))) continue;
       final index =
           used.update(person.zone, (v) => v + 1, ifAbsent: () => 1) - 1;

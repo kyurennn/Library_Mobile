@@ -21,6 +21,8 @@ import 'package:pdfx/pdfx.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fixtures.dart';
+
 // PNG transparan 1x1 yang valid agar ImageProvider PdfView lulus di widget test.
 final Uint8List _oneByOnePng = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
@@ -127,6 +129,7 @@ class _FakeCatalogRepo extends BookRepository {
         books: books,
         categories: const [CategoryModel(id: 1, name: 'Filsafat')],
         myLoans: const <LoanModel>[],
+        rules: testRules,
       );
 
   @override

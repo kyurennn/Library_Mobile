@@ -4,14 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/constants.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/services/auth_service.dart';
 import 'package:library_mobile/features/auth/auth_navigator.dart';
 import 'package:library_mobile/features/auth/widgets/auth_text_field.dart';
-import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
-import 'package:provider/provider.dart';
 
-// Halaman login untuk anggota, petugas, admin, atau mode offline
+// Halaman login untuk anggota, petugas, atau admin
 class LoginView extends StatefulWidget {
   const LoginView({super.key, this.notice});
 
@@ -110,22 +107,6 @@ class _LoginViewState extends State<LoginView> {
       _error = null;
       _notice = 'Akun berhasil dibuat. Silakan masuk.';
     });
-  }
-
-  void _enterOffline() {
-    AuthSession.instance.startOffline(role: _role);
-    if (_role == 'MEMBER') {
-      context.read<CatalogViewModel>().enterOfflineMode();
-      Navigator.of(context).pushNamedAndRemoveUntil(
-        AppRoutes.main,
-        (route) => false,
-      );
-      return;
-    }
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      AppRoutes.pegawai,
-      (route) => false,
-    );
   }
 
   @override
@@ -231,24 +212,6 @@ class _LoginViewState extends State<LoginView> {
                       ],
                       const SizedBox(height: 20),
                       _buildRegisterRow(),
-                      const SizedBox(height: 4),
-                      Center(
-                        child: TextButton.icon(
-                          onPressed: _loading ? null : _enterOffline,
-                          icon: const Icon(
-                            Icons.cloud_off_outlined,
-                            color: AuthPalette.grey,
-                            size: 18,
-                          ),
-                          label: const Text(
-                            'Coba mode offline',
-                            style: TextStyle(
-                              color: AuthPalette.grey,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),

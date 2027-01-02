@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
 import 'package:library_mobile/data/models/loan_rules.dart';
 import 'package:library_mobile/data/models/staff_summary.dart';
@@ -20,10 +19,8 @@ class PegawaiLoansViewModel extends ChangeNotifier {
     LoanRepository? repository,
     LoanService? loanService,
     StaffService? staffService,
-    AuthSession? session,
     this.clock = DateTime.now,
-  }) : _repository = repository ??
-            LoanRepository(loanService: loanService, session: session),
+  }) : _repository = repository ?? LoanRepository(loanService: loanService),
        _staffService = staffService ?? StaffService();
 
   final LoanRepository _repository;
@@ -56,7 +53,6 @@ class PegawaiLoansViewModel extends ChangeNotifier {
   // Kosong selama belum termuat atau saat server gagal menjawab
   StaffSummary? get summary => _summary;
   int? get submittedFineCount => _submittedFineCount;
-  bool get isOfflinePreview => _repository.isOfflineMode;
 
   bool get hasActiveFilter =>
       _filter != LoanMonitorFilter.all || _query.trim().isNotEmpty;
@@ -157,7 +153,6 @@ class PegawaiLoansViewModel extends ChangeNotifier {
 
   // Angka pelengkap di atas daftar. Kalau gagal, daftar pinjaman tetap tampil.
   Future<void> loadSummary() async {
-    if (isOfflinePreview) return;
     Future<T?> attempt<T>(Future<T> request) async {
       try {
         return await request;
@@ -185,7 +180,7 @@ class PegawaiLoansViewModel extends ChangeNotifier {
     unawaited(loadSummary());
 
     try {
-      _loans = await _repository.getActiveLoans(referenceDate: today);
+      _loans = await _repository.getActiveLoans();
       _hasLoaded = true;
       _errorMessage = null;
     } on ApiException catch (e) {

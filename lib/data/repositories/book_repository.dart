@@ -20,7 +20,7 @@ class LibrarySnapshot {
     required this.books,
     required this.categories,
     required this.myLoans,
-    this.rules = LoanRules.offline,
+    this.rules,
     this.loanError,
     this.reservations = const [],
     this.reservationError,

@@ -17,15 +17,11 @@ class AuthSession extends ChangeNotifier {
 
   String? _accessToken;
   UserModel? _currentUser;
-  bool _offline = false;
   bool _expired = false;
 
   String? get accessToken => _accessToken;
   UserModel? get currentUser => _currentUser;
   bool get isAuthenticated => _accessToken != null && _accessToken!.isNotEmpty;
-
-  // Pengguna memakai mode offline tanpa akun
-  bool get isOffline => _offline;
 
   // Akun anggota (tampilan user). STAFF/ADMIN memakai tampilan pegawai.
   bool get isMember => (_currentUser?.role ?? 'MEMBER') == 'MEMBER';
@@ -51,7 +47,6 @@ class AuthSession extends ChangeNotifier {
   void setSession({required String accessToken, required UserModel user}) {
     _accessToken = accessToken;
     _currentUser = user;
-    _offline = false;
     _expired = false;
     unawaited(_save());
     notifyListeners();
@@ -60,26 +55,6 @@ class AuthSession extends ChangeNotifier {
   void updateUser(UserModel user) {
     _currentUser = user;
     unawaited(_save());
-    notifyListeners();
-  }
-
-  // Masuk mode offline tanpa akun; peran bisa dipilih untuk coba tampilan anggota/petugas
-  void startOffline({String role = 'MEMBER'}) {
-    _clearState();
-    _offline = true;
-    if (role != 'MEMBER') {
-      _currentUser = UserModel(
-        id: 0,
-        name: role == 'ADMIN' ? 'Agnes Tachyon' : 'Wisadel',
-        username: role == 'ADMIN' ? 'Agnes Tachyon' : 'wisadel',
-        email: role == 'ADMIN'
-            ? 'admin@athenaeum.id'
-            : 'staff@athenaeum.id',
-        role: role,
-        staffCode: role == 'ADMIN' ? 'ADM-001' : 'STF-001',
-        isActive: true,
-      );
-    }
     notifyListeners();
   }
 
@@ -106,7 +81,6 @@ class AuthSession extends ChangeNotifier {
   void _clearState() {
     _accessToken = null;
     _currentUser = null;
-    _offline = false;
     _expired = false;
     unawaited(_save());
   }

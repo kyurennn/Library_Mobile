@@ -9,7 +9,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
-import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
 import 'package:library_mobile/data/models/user_model.dart';
 import 'package:library_mobile/data/services/auth_service.dart';
@@ -60,7 +59,7 @@ void main() {
   final location = LocationViewModel.instance;
   final requests = <String>[];
   Object? sentZone;
-  Object? libraryJson;
+  Object libraryJson = _libraryJson;
   bool serverBroken = false;
   late ApiClient client;
 
@@ -77,7 +76,7 @@ void main() {
     switch (request.url.path.split('/locations').last) {
       case '/zones':
         return json({
-          'library': ?libraryJson,
+          'library': libraryJson,
           'floors': [
             {
               'zones': [
@@ -159,7 +158,7 @@ void main() {
     location.service = LocationService(client: client);
     requests.clear();
     sentZone = null;
-    libraryJson = null;
+    libraryJson = _libraryJson;
     serverBroken = false;
   });
 
@@ -169,7 +168,7 @@ void main() {
     LocationViewModel.disableDeviceGps = false;
   });
 
-  test('login online memuat zona dan anggota dari API, tanpa dummy', () async {
+  test('login online memuat zona dan anggota dari API', () async {
     expect(location.zones, isEmpty);
     expect(location.visiblePeople(), isEmpty);
 
@@ -182,7 +181,7 @@ void main() {
   });
 
   test('data gedung dan radius mengikuti server', () async {
-    expect(location.library.name, MapDummy.library.name);
+    expect(location.library, isNull);
 
     libraryJson = {
       'name': 'Oplib Baru',
@@ -194,8 +193,8 @@ void main() {
     location.startLive();
     await idle();
 
-    expect(location.library.name, 'Oplib Baru');
-    expect(location.library.shortAddress, 'Gedung Baru Lt. 1');
+    expect(location.library!.name, 'Oplib Baru');
+    expect(location.library!.shortAddress, 'Gedung Baru Lt. 1');
 
     // Titik gedung lama kini berada di luar radius
     location.startSharing();
@@ -203,9 +202,9 @@ void main() {
     expect(location.isOutsideRadius, isTrue);
     expect(location.statusChipLabel, 'Di luar radius 80m · Tersembunyi');
 
-    // Keluar akun kembali ke data bawaan
+    // Keluar akun membuang data gedungnya
     AuthSession.instance.clear();
-    expect(location.library.name, MapDummy.library.name);
+    expect(location.library, isNull);
   });
 
   testWidgets('kamera peta pindah saat titik gedung dari server datang', (
@@ -228,7 +227,7 @@ void main() {
           ),
         );
 
-    await tester.pumpWidget(map(MapDummy.library));
+    await tester.pumpWidget(map(MapPlace.fromJson(_libraryJson)));
     await tester.pump();
     await tester.pumpWidget(
       map(
@@ -292,10 +291,10 @@ void main() {
     expect(location.isSharing, isTrue);
   });
 
-  test('logout menghapus posisi sebelum sesi dibersihkan', () async {
+  test('logout menghapus posisi dan status online sebelum sesi dibersihkan', () async {
     AuthService(client: client).logout();
     await idle();
-    expect(requests, ['DELETE /locations/me']);
+    expect(requests, ['DELETE /locations/me', 'DELETE /presence']);
     expect(location.isSharing, isFalse);
   });
 
@@ -450,23 +449,19 @@ void main() {
       expect(gps.stream.hasListener, isTrue);
       location.reset();
     });
-
-    test('tidak menimpa zona check-in di mode offline', () async {
-      final gps = _FakeGps(() async => _inLibrary());
-      GeolocatorPlatform.instance = gps;
-      AuthSession.instance.startOffline();
-
-      location.startSharing();
-      await idle();
-      expect(gps.stream.hasListener, isTrue);
-
-      final zone = MapDummy.zones.last;
-      expect(location.checkIn(zone), isNull);
-      await idle();
-      expect(gps.stream.hasListener, isFalse);
-      expect(location.myZone, zone);
-    });
   });
 }
 
-final _anyZone = MapDummy.zones.first;
+const _anyZone = MapZone(
+  name: 'Pusat Layanan Sirkulasi',
+  latitude: -6.97156,
+  longitude: 107.63192,
+);
+
+const _libraryJson = <String, Object>{
+  'name': 'Perpustakaan Tes',
+  'address': 'Gedung Tes · Jl. Tes',
+  'latitude': -6.97144,
+  'longitude': 107.63201,
+  'radiusMeters': 50,
+};

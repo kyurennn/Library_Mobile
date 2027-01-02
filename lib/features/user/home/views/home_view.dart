@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/core/widgets/member_avatar.dart';
 import 'package:library_mobile/core/widgets/book_cover.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
-import 'package:library_mobile/data/dummy/event_dummy.dart';
 import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
 import 'package:library_mobile/data/models/event_model.dart';
@@ -14,7 +12,6 @@ import 'package:library_mobile/data/services/event_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/shared/catalog/widgets/return_book_sheet.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
-import 'package:library_mobile/features/user/notifications/views/notifications_view.dart';
 import 'package:library_mobile/features/user/profile/views/borrowing_list_page.dart';
 import 'package:library_mobile/features/user/profile/widgets/extend_loan_dialog.dart';
 import 'package:provider/provider.dart';
@@ -79,7 +76,7 @@ class _HomeViewState extends State<HomeView> {
     if (!mounted) return;
 
     final failed =
-        (catalog.errorMessage != null && !catalog.isUsingFallback) ||
+        catalog.errorMessage != null ||
         library.infoError != null ||
         library.notificationsError != null ||
         _eventsKey.currentState?._error != null;
@@ -137,7 +134,7 @@ class _HomeViewState extends State<HomeView> {
   // Header: avatar pengguna, nama, ID kartu, dan notifikasi
   Widget _buildHeader(BuildContext context) {
     // Ikuti perubahan state agar nama & ID kartu otomatis sinkron setelah sesi API aktif
-    final vm = context.watch<CatalogViewModel>();
+    context.watch<CatalogViewModel>();
     final firstName = MemberCard.firstName;
     final cardNumber = MemberCard.displayNumber;
 
@@ -198,12 +195,10 @@ class _HomeViewState extends State<HomeView> {
           ),
         ),
         ListenableBuilder(
-          listenable: Listenable.merge([
-            MemberLibrary.instance,
-            NotificationsView.readIds,
-          ]),
+          listenable: MemberLibrary.instance,
           builder: (context, _) {
-            final hasUnread = NotificationsView.unreadCount(vm) > 0;
+            final hasUnread =
+                MemberLibrary.instance.unreadNotificationCount > 0;
             return Stack(
               clipBehavior: Clip.none,
               children: [
@@ -322,11 +317,6 @@ class _HomeViewState extends State<HomeView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (vm.isUsingFallback)
-          const Text(
-            CatalogViewModel.offlineMessage,
-            style: TextStyle(color: _gold),
-          ),
         Row(
           children: [
             Expanded(
@@ -502,36 +492,6 @@ class _HomeViewState extends State<HomeView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (library.offline)
-                Container(
-                  height: 190,
-                  width: double.infinity,
-                  decoration: const BoxDecoration(
-                    color: AppColors.subtle,
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(15),
-                    ),
-                    border: Border(
-                      bottom: BorderSide(color: _cardBorder, width: 1),
-                    ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Image.asset(
-                    'assets/images/map/hpmap.png',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Center(
-                      child: Text(
-                        'Coming Soon',
-                        style: TextStyle(
-                          color: _cyan,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.8,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
               Padding(
                 padding: const EdgeInsets.all(14.0),
                 child: Column(
@@ -647,7 +607,7 @@ class _HomeViewState extends State<HomeView> {
   }
 }
 
-// Daftar agenda & kabar perpustakaan (mengambil dari API saat online)
+// Daftar agenda & kabar perpustakaan (diambil dari API)
 class _HomeEventsSection extends StatefulWidget {
   const _HomeEventsSection({super.key});
 
@@ -661,8 +621,6 @@ class _HomeEventsSectionState extends State<_HomeEventsSection> {
   bool _loading = true;
   String? _error;
 
-  bool get _isOffline => AuthSession.instance.isOffline;
-
   @override
   void initState() {
     super.initState();
@@ -670,15 +628,6 @@ class _HomeEventsSectionState extends State<_HomeEventsSection> {
   }
 
   Future<void> _load() async {
-    if (_isOffline) {
-      setState(() {
-        _events = EventDummy.events;
-        _loading = false;
-        _error = null;
-      });
-      return;
-    }
-
     setState(() {
       _loading = true;
       _error = null;

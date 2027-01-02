@@ -23,6 +23,8 @@ import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
 import 'package:provider/provider.dart';
 
+import 'fixtures.dart';
+
 // Repository tiruan untuk pengujian tanpa koneksi jaringan
 class _FakeBookRepository extends BookRepository {
   _FakeBookRepository({
@@ -52,6 +54,7 @@ class _FakeBookRepository extends BookRepository {
       ],
       myLoans: List<LoanModel>.from(_loans),
       reservations: reservations,
+      rules: testRules,
     );
   }
 
@@ -358,8 +361,10 @@ void main() {
   testWidgets('Panah kembali di tab Tersimpan membuka Beranda',
       (WidgetTester tester) async {
     addTearDown(AuthSession.instance.clear);
-    AuthSession.instance.startOffline();
-    final vm = CatalogViewModel()..enterOfflineMode();
+    signIn();
+    final vm = CatalogViewModel(
+      repository: _FakeBookRepository(books: _sampleBooks()),
+    );
     await tester.pumpWidget(
       ChangeNotifierProvider<CatalogViewModel>.value(
         value: vm,

@@ -1,24 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/app/config/theme.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
-import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/core/utils/text_scale.dart';
-import 'package:library_mobile/data/models/borrowing_model.dart';
-import 'package:library_mobile/data/models/friend_model.dart';
-import 'package:library_mobile/data/models/loan_model.dart';
 import 'package:library_mobile/data/models/notification_model.dart';
 import 'package:library_mobile/data/repositories/member_library.dart';
-import 'package:library_mobile/data/repositories/read_reminders.dart';
-import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
 import 'package:library_mobile/features/user/profile/views/borrowing_list_page.dart';
-import 'package:provider/provider.dart';
+import 'package:library_mobile/features/user/reservation/widgets/reservation_history_sheet.dart';
 
 enum _NotificationGroup { today, thisWeek, earlier }
 
-enum _NotificationType { dueSoon, reservation, friendRequest, general }
+enum _NotificationType { dueSoon, reservation, room, friendRequest, general }
 
 class _NotificationItem {
   final String id;
@@ -29,7 +22,6 @@ class _NotificationItem {
   final String title;
   final String subtitle;
   final bool isRead;
-  final bool fromServer;
 
   const _NotificationItem({
     required this.id,
@@ -40,15 +32,11 @@ class _NotificationItem {
     required this.title,
     required this.subtitle,
     required this.isRead,
-    this.fromServer = false,
   });
 }
 
 class NotificationsView extends StatefulWidget {
   const NotificationsView({super.key});
-
-  // Didengarkan juga oleh Beranda, Peta, dan Profil supaya badge lonceng sama.
-  static final ValueNotifier<Set<String>> readIds = ReadReminders.instance;
 
   static const Color _bg = AppColors.bg;
   static const Color _cardBg = AppColors.card;
@@ -75,16 +63,9 @@ class NotificationsView extends StatefulWidget {
     'DES',
   ];
 
-  static int unreadCount(CatalogViewModel vm) =>
-      _buildItems(vm).where((item) => !item.isRead).length;
-
-  @visibleForTesting
-  static void resetReadState() {
-    readIds.value = <String>{};
-  }
-
   static _NotificationGroup _groupForDate(DateTime date) {
-    final today = BorrowingItem.today;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     final ageDays = today
         .difference(DateTime(date.year, date.month, date.day))
         .inDays;
@@ -98,6 +79,11 @@ class NotificationsView extends StatefulWidget {
       'LOAN_DUE' || 'DUE_SOON' || 'OVERDUE' => (
         _NotificationType.dueSoon,
         'JATUH TEMPO',
+      ),
+      // Antrean buku dan ruangan memakai jenis yang sama, dibedakan dari key
+      'RESERVATION' when model.key.startsWith('room-') => (
+        _NotificationType.room,
+        'RUANGAN',
       ),
       'RESERVATION' || 'BOOK_RESERVATION' => (
         _NotificationType.reservation,
@@ -118,109 +104,12 @@ class NotificationsView extends StatefulWidget {
       title: model.title,
       subtitle: model.message,
       isRead: model.isRead,
-      fromServer: true,
     );
   }
 
-  // Server baru mengirim permintaan teman, jadi pengingat pinjaman dan antrean
-  // disusun di sini dari data yang sudah dimuat aplikasi.
-  static List<_NotificationItem> _buildItems(CatalogViewModel vm) {
-    final library = MemberLibrary.instance;
-    final account = AuthSession.instance.currentUser?.id ?? 'offline';
-    return [
-      ..._loanReminders(vm, account),
-      ..._queueReminders(vm, account),
-      if (library.offline)
-        ..._offlineRequests(library.requests, account)
-      else
-        ...library.notifications.map(_fromApi),
-    ];
-  }
-
-  // Buku yang terlambat atau batas kembalinya tinggal beberapa hari
-  static Iterable<_NotificationItem> _loanReminders(
-    CatalogViewModel vm,
-    Object account,
-  ) sync* {
-    for (final loan in vm.borrowings) {
-      if (loan.returnDate != null) continue;
-      final isOverdue = loan.status == BorrowStatus.overdue;
-      if (!isOverdue && loan.daysLeft > LoanModel.defaultDueSoonDays) continue;
-
-      final dueDate = AppFormatters.formatDate(loan.dueDate);
-      final subtitle = isOverdue
-          ? 'Terlambat ${loan.lateDays} hari • ${loan.location}'
-          : loan.daysLeft < 0
-          ? 'Lewat batas kembali • ${loan.location}'
-          : loan.daysLeft == 0
-          ? 'Jatuh tempo hari ini • ${loan.location}'
-          : 'Batas kembali $dueDate • Sisa ${loan.daysLeft} hari';
-      // Tanggal dan status ikut di id, jadi setelah diperpanjang atau mulai
-      // terlambat pengingatnya muncul lagi sebagai belum dibaca.
-      final id =
-          '$account-due-${loan.id}-$dueDate-${isOverdue ? 'telat' : 'segera'}';
-
-      yield _NotificationItem(
-        id: id,
-        type: _NotificationType.dueSoon,
-        group: isOverdue || loan.daysLeft <= 1
-            ? _NotificationGroup.today
-            : _NotificationGroup.thisWeek,
-        date: loan.dueDate,
-        category: 'JATUH TEMPO',
-        title: loan.title,
-        subtitle: subtitle,
-        isRead: readIds.value.contains(id),
-      );
-    }
-  }
-
-  // Buku antrean yang sudah bisa diambil
-  static Iterable<_NotificationItem> _queueReminders(
-    CatalogViewModel vm,
-    Object account,
-  ) sync* {
-    for (final reservation in vm.myReservations) {
-      final book = vm.findBookById(reservation.book.id) ?? reservation.book;
-      if (!reservation.canBorrow(book)) continue;
-      final id = '$account-res-${reservation.id}';
-
-      yield _NotificationItem(
-        id: id,
-        type: _NotificationType.reservation,
-        group: _NotificationGroup.today,
-        date: reservation.createdAt,
-        category: 'RESERVASI',
-        title: book.title,
-        subtitle:
-            'Buku sudah tersedia untuk diambil • Antrean #${reservation.position}',
-        isRead: readIds.value.contains(id),
-      );
-    }
-  }
-
-  static Iterable<_NotificationItem> _offlineRequests(
-    List<FriendModel> requests,
-    Object account,
-  ) sync* {
-    for (final request in requests) {
-      final reqDate = request.requestedAt ?? DateTime.now();
-      final id = '$account-friend-${request.id}';
-
-      yield _NotificationItem(
-        id: id,
-        type: _NotificationType.friendRequest,
-        group: _groupForDate(reqDate),
-        date: reqDate,
-        category: 'PERMINTAAN TEMAN',
-        title: '${request.name} ingin berteman',
-        subtitle: request.memberCode.isEmpty
-            ? 'Lihat permintaan pertemanan'
-            : '${request.memberCode} • ${request.zone}',
-        isRead: readIds.value.contains(id),
-      );
-    }
-  }
+  // Semua pengingat dibuat server
+  static List<_NotificationItem> _buildItems(MemberLibrary library) =>
+      library.notifications.map(_fromApi).toList();
 
   @override
   State<NotificationsView> createState() => _NotificationsViewState();
@@ -236,11 +125,7 @@ class _NotificationsViewState extends State<NotificationsView> {
   }
 
   void _onTapItem(BuildContext context, _NotificationItem item) {
-    if (item.fromServer) {
-      _library.markNotificationRead(item.id);
-    } else {
-      ReadReminders.instance.add([item.id]);
-    }
+    _library.markNotificationRead(item.id);
     switch (item.type) {
       case _NotificationType.dueSoon:
         Navigator.push(
@@ -249,25 +134,13 @@ class _NotificationsViewState extends State<NotificationsView> {
         );
       case _NotificationType.reservation:
         Navigator.pushNamed(context, AppRoutes.bookReservations);
+      case _NotificationType.room:
+        showReservationHistorySheet(context);
       case _NotificationType.friendRequest:
         Navigator.pushNamed(context, AppRoutes.friends, arguments: 1);
       case _NotificationType.general:
         break;
     }
-  }
-
-  void _onMarkAllRead(List<_NotificationItem> items) {
-    ReadReminders.instance.add([
-      for (final item in items)
-        if (!item.fromServer) item.id,
-    ]);
-    _library.markAllNotificationsRead();
-  }
-
-  void _retry() {
-    final vm = context.read<CatalogViewModel>();
-    if (vm.errorMessage != null) vm.refresh();
-    _library.loadNotifications();
   }
 
   void _onNavSelected(BuildContext context, int index) {
@@ -279,12 +152,10 @@ class _NotificationsViewState extends State<NotificationsView> {
 
   @override
   Widget build(BuildContext context) {
-    final vm = context.watch<CatalogViewModel>();
-
     return ListenableBuilder(
-      listenable: Listenable.merge([_library, NotificationsView.readIds]),
+      listenable: _library,
       builder: (context, _) {
-        final items = NotificationsView._buildItems(vm);
+        final items = NotificationsView._buildItems(_library);
         final unread = items.where((item) => !item.isRead).length;
 
         final todayItems = items
@@ -297,12 +168,9 @@ class _NotificationsViewState extends State<NotificationsView> {
             .where((i) => i.group == _NotificationGroup.earlier)
             .toList();
 
-        final error =
-            _library.notificationsError ??
-            (vm.isUsingFallback ? null : vm.errorMessage);
+        final error = _library.notificationsError;
         final loading =
-            (vm.isLoading && !vm.hasLoaded) ||
-            (!_library.notificationsLoaded && error == null);
+            !_library.notificationsLoaded && error == null;
 
         return Scaffold(
           backgroundColor: NotificationsView._bg,
@@ -316,7 +184,7 @@ class _NotificationsViewState extends State<NotificationsView> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-                  child: _buildHeader(context, unread, items),
+                  child: _buildHeader(context, unread),
                 ),
                 Expanded(
                   child: items.isEmpty && error != null
@@ -384,15 +252,11 @@ class _NotificationsViewState extends State<NotificationsView> {
     );
   }
 
-  Widget _buildHeader(
-    BuildContext context,
-    int unread,
-    List<_NotificationItem> items,
-  ) {
+  Widget _buildHeader(BuildContext context, int unread) {
     final markAll = unread == 0
         ? null
         : TextButton(
-            onPressed: () => _onMarkAllRead(items),
+            onPressed: _library.markAllNotificationsRead,
             style: TextButton.styleFrom(
               foregroundColor: NotificationsView._cyan,
             ),
@@ -588,7 +452,7 @@ class _NotificationsViewState extends State<NotificationsView> {
             style: const TextStyle(color: AppColors.warning, fontSize: 13),
           ),
         ),
-        TextButton(onPressed: _retry, child: const Text('Coba lagi')),
+        TextButton(onPressed: _library.loadNotifications, child: const Text('Coba lagi')),
       ],
     );
   }
@@ -622,7 +486,7 @@ class _NotificationsViewState extends State<NotificationsView> {
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: _retry,
+              onPressed: _library.loadNotifications,
               style: ElevatedButton.styleFrom(
                 backgroundColor: NotificationsView._cyan,
                 foregroundColor: Colors.white,
@@ -659,7 +523,7 @@ class _NotificationsViewState extends State<NotificationsView> {
             ),
             SizedBox(height: 6),
             Text(
-              'Pengingat jatuh tempo, reservasi buku, dan permintaan teman akan muncul di sini.',
+              'Pengingat jatuh tempo, antrean buku, reservasi ruangan, dan permintaan teman akan muncul di sini.',
               textAlign: TextAlign.center,
               style: TextStyle(color: NotificationsView._textGrey, fontSize: 13),
             ),

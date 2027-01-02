@@ -2,25 +2,21 @@ import 'package:library_mobile/features/user/rooms/widgets/room_image.dart';
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
-import 'package:library_mobile/data/dummy/room_dummy.dart';
 import 'package:library_mobile/data/models/room_model.dart';
 import 'package:library_mobile/data/services/room_service.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 import 'package:library_mobile/features/user/main/widgets/user_bottom_nav.dart';
 import 'package:library_mobile/features/user/reservation/widgets/category_tabs.dart';
 
-// Halaman Daftar Ruangan (terhubung ke GET /api/rooms dengan cadangan mode offline)
+// Halaman Daftar Ruangan (terhubung ke GET /api/rooms)
 class RoomsView extends StatefulWidget {
   const RoomsView({
     super.key,
     this.roomService,
-    this.authSession,
   });
 
   final RoomService? roomService;
-  final AuthSession? authSession;
 
   @override
   State<RoomsView> createState() => _RoomsViewState();
@@ -41,9 +37,6 @@ class _RoomsViewState extends State<RoomsView> {
   bool _loading = true;
   String? _error;
 
-  AuthSession get _session => widget.authSession ?? AuthSession.instance;
-  bool get _isOffline => _session.isOffline;
-
   @override
   void initState() {
     super.initState();
@@ -58,15 +51,6 @@ class _RoomsViewState extends State<RoomsView> {
   }
 
   Future<void> _loadRooms() async {
-    if (_isOffline) {
-      setState(() {
-        _rooms = RoomDummy.rooms;
-        _loading = false;
-        _error = null;
-      });
-      return;
-    }
-
     setState(() {
       _loading = true;
       _error = null;

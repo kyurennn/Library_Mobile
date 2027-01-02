@@ -10,13 +10,12 @@ class LocationService {
   final ApiClient _client;
 
   // Data gedung, serta daftar zona dan info lantai untuk tab dan kartu zona
-  Future<({MapPlace? library, List<({MapZone zone, MapFloor floor})> zones})>
+  Future<({MapPlace library, List<({MapZone zone, MapFloor floor})> zones})>
       getZones() async {
     final data = await _client.get(ApiEndpoints.locationZones)
         as Map<String, dynamic>;
-    final library = data['library'] as Map<String, dynamic>?;
     return (
-      library: library == null ? null : MapPlace.fromJson(library),
+      library: MapPlace.fromJson(data['library'] as Map<String, dynamic>),
       zones: [
         for (final floor in data['floors'] as List<dynamic>)
           for (final raw in (floor as Map<String, dynamic>)['zones'] as List)

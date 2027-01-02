@@ -57,9 +57,10 @@ class ApiEndpoints {
   static const String myLocation = '$baseUrl/locations/me';
   static const String locationMap = '$baseUrl/locations/map';
 
-  // Disepakati lebih dulu, tetapi belum ada di server
-  static const String myAvatar = '$me/avatar';
   static const String presence = '$baseUrl/presence';
+  static const String myAvatar = '$me/avatar';
+
+  // Disepakati lebih dulu, tetapi belum ada di server
   static String bookEbook(int id) => '$books/$id/ebook';
   static String cancelReservation(int id) => '$reservations/$id';
 }

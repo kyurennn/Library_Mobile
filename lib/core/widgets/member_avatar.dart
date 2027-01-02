@@ -28,15 +28,9 @@ class MemberAvatar extends StatelessWidget {
           ),
         );
         return ClipOval(
-          child: session.isOffline
-              ? Image.asset(
-                  'assets/images/profile_avatar.jpg',
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => fallback,
-                )
-              : uri != null &&
-                    uri.host.isNotEmpty &&
-                    (uri.scheme == 'https' || uri.scheme == 'http')
+          child: uri != null &&
+                  uri.host.isNotEmpty &&
+                  (uri.scheme == 'https' || uri.scheme == 'http')
               ? Image.network(
                   uri.toString(),
                   fit: BoxFit.cover,

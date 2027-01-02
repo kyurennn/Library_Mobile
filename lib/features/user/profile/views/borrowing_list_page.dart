@@ -660,7 +660,7 @@ class _BorrowingListPageState extends State<BorrowingListPage> {
                             context,
                             MaterialPageRoute(
                               builder: (_) =>
-                                  DetailView(book: item.toSampleModel()),
+                                  DetailView(bookModel: item.toBookModel()),
                             ),
                           );
                         },

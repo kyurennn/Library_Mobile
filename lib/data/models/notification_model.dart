@@ -4,6 +4,9 @@ class NotificationModel {
   final String title;
   final String message;
   final bool isRead;
+
+  // Penanda dari server, mis. "loan-due:12:2027-01-05" atau "room-approved:3"
+  final String key;
   final DateTime createdAt;
 
   const NotificationModel({
@@ -13,6 +16,7 @@ class NotificationModel {
     required this.message,
     required this.isRead,
     required this.createdAt,
+    this.key = '',
   });
 
   factory NotificationModel.fromJson(Map<String, dynamic> json) {
@@ -20,6 +24,7 @@ class NotificationModel {
       id: (json['id'] ?? '').toString(),
       type: ((json['type'] ?? json['category'] ?? 'INFO') as String)
           .toUpperCase(),
+      key: (json['key'] ?? '') as String,
       title: (json['title'] ?? '') as String,
       message: (json['message'] ?? json['body'] ?? '') as String,
       isRead: json['isRead'] as bool? ?? (json['readAt'] != null),
@@ -36,5 +41,6 @@ class NotificationModel {
     message: message,
     isRead: isRead ?? this.isRead,
     createdAt: createdAt,
+    key: key,
   );
 }

@@ -126,6 +126,23 @@ class ApiClient {
     );
   }
 
+  // Unggah satu file lewat field "file" (multipart)
+  Future<dynamic> upload(
+    String url, {
+    required List<int> bytes,
+    required String filename,
+  }) async {
+    _requireSession();
+    return _send(() async {
+      final request = http.MultipartRequest('POST', Uri.parse(url))
+        ..headers.addAll(_buildHeaders())
+        ..files.add(
+          http.MultipartFile.fromBytes('file', bytes, filename: filename),
+        );
+      return http.Response.fromStream(await _client.send(request));
+    });
+  }
+
   Future<dynamic> _send(
     Future<http.Response> Function() request, {
     bool expireOn401 = true,

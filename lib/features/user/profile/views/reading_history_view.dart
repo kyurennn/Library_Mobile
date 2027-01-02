@@ -61,7 +61,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
   void _openDetail(BorrowingItem book) {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => DetailView(book: book.toSampleModel())),
+      MaterialPageRoute(builder: (_) => DetailView(bookModel: book.toBookModel())),
     );
   }
 
@@ -75,7 +75,7 @@ class _ReadingHistoryViewState extends State<ReadingHistoryView> {
       appBar: _buildAppBar(),
       body: vm.isLoading
           ? const Center(child: CircularProgressIndicator())
-          : (!vm.hasLoaded || (!vm.isUsingFallback && vm.errorMessage != null))
+          : (!vm.hasLoaded || vm.errorMessage != null)
           ? Center(
               child: FilledButton.icon(
                 onPressed: vm.refresh,

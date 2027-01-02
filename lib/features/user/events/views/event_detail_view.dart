@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
-import 'package:library_mobile/data/dummy/event_dummy.dart';
 import 'package:library_mobile/data/models/event_model.dart';
 import 'package:library_mobile/data/services/event_service.dart';
 
@@ -34,14 +32,13 @@ class _EventDetailViewState extends State<EventDetailView> {
     super.initState();
     _eventService = widget.eventService ?? EventService();
     // Data dari halaman daftar tampil dulu, lalu diperbarui dari server
-    _event = widget.event ??
-        (AuthSession.instance.isOffline ? EventDummy.events.first : null);
+    _event = widget.event;
     _refreshEvent();
   }
 
   Future<void> _refreshEvent() async {
     final id = _event?.id;
-    if (id == null || AuthSession.instance.isOffline) return;
+    if (id == null) return;
 
     try {
       final fresh = await _eventService.getEventDetail(id);
@@ -218,10 +215,7 @@ class _EventDetailViewState extends State<EventDetailView> {
 
   Widget _buildImage(EventItem e) {
     final url = e.imageUrl;
-    final asset = e.imageAsset;
-    if ((url == null || url.isEmpty) && (asset == null || asset.isEmpty)) {
-      return const SizedBox.shrink();
-    }
+    if (url == null || url.isEmpty) return const SizedBox.shrink();
 
     Widget fallback() => Container(
           color: AppColors.subtle,
@@ -246,19 +240,12 @@ class _EventDetailViewState extends State<EventDetailView> {
       borderRadius: BorderRadius.circular(16),
       child: AspectRatio(
         aspectRatio: 16 / 10,
-        child: url != null && url.isNotEmpty
-            ? Image.network(
-                url,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback(),
-              )
-            : Image.asset(
-                asset!,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback(),
-              ),
+        child: Image.network(
+          url,
+          width: double.infinity,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => fallback(),
+        ),
       ),
     );
   }

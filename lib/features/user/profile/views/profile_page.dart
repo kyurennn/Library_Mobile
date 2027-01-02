@@ -9,7 +9,6 @@ import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/data/services/auth_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
-import 'package:library_mobile/features/user/notifications/views/notifications_view.dart';
 import 'package:provider/provider.dart';
 import 'package:library_mobile/features/user/profile/views/borrowing_list_page.dart';
 import 'package:library_mobile/features/user/profile/views/edit_profile_view.dart';
@@ -134,9 +133,9 @@ class _ProfilePageState extends State<ProfilePage> {
                     onPressed: () => _open(const EditProfileView()),
                   ),
                   ListenableBuilder(
-                    listenable: NotificationsView.readIds,
+                    listenable: _library,
                     builder: (context, _) {
-                      final hasUnread = NotificationsView.unreadCount(vm) > 0;
+                      final hasUnread = _library.unreadNotificationCount > 0;
                       return Stack(
                         clipBehavior: Clip.none,
                         children: [
@@ -174,11 +173,6 @@ class _ProfilePageState extends State<ProfilePage> {
               const MemberCardTile(),
               const SizedBox(height: 24),
 
-              if (vm.isUsingFallback)
-                const Text(
-                  CatalogViewModel.offlineMessage,
-                  style: TextStyle(color: AppColors.warning),
-                ),
               // Peminjaman Section
               const Text(
                 'Peminjaman',

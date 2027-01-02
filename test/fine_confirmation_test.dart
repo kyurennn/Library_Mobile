@@ -7,6 +7,8 @@ import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_
 import 'package:library_mobile/features/user/profile/views/fine_page.dart';
 import 'package:provider/provider.dart';
 
+import 'fixtures.dart';
+
 // Server tiruan: pembayaran baru lunas setelah [confirmed] diisi petugas
 class _Repository extends BookRepository {
   FinePaymentMethod? submitted;
@@ -38,7 +40,12 @@ class _Repository extends BookRepository {
 
   @override
   Future<LibrarySnapshot> fetchLibrarySnapshot() async =>
-      LibrarySnapshot(books: const [], categories: const [], myLoans: [loan]);
+      LibrarySnapshot(
+        books: const [],
+        categories: const [],
+        myLoans: [loan],
+        rules: testRules,
+      );
 }
 
 void main() {
