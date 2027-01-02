@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
-import 'package:library_mobile/data/dummy/room_dummy.dart';
 import 'package:library_mobile/data/models/room_model.dart';
 import 'package:library_mobile/data/services/room_service.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
@@ -19,12 +17,10 @@ class ReservationView extends StatefulWidget {
   const ReservationView({
     super.key,
     this.roomService,
-    this.authSession,
     this.clock = ReservationDates.now,
   });
 
   final RoomService? roomService;
-  final AuthSession? authSession;
 
   // Jam WIB saat ini, bisa diganti untuk pengujian
   final DateTime Function() clock;
@@ -52,9 +48,6 @@ class _ReservationViewState extends State<ReservationView> {
   // Nomor permintaan terakhir, supaya jawaban untuk tanggal lama diabaikan
   int _request = 0;
 
-  AuthSession get _session => widget.authSession ?? AuthSession.instance;
-  bool get _isOffline => _session.isOffline;
-
   @override
   void initState() {
     super.initState();
@@ -71,15 +64,6 @@ class _ReservationViewState extends State<ReservationView> {
   }
 
   Future<void> _loadRooms() async {
-    if (_isOffline) {
-      setState(() {
-        _rooms = RoomDummy.rooms;
-        _loading = false;
-        _error = null;
-      });
-      return;
-    }
-
     final request = ++_request;
     setState(() {
       _loading = true;
@@ -175,19 +159,14 @@ class _ReservationViewState extends State<ReservationView> {
       room: room.onDate(_selectedDate, widget.clock()),
       date: _selectedDate,
       roomService: _roomService,
-      authSession: _session,
     );
     if (!mounted || created == null) return;
 
     _notify(
-      _isOffline
-          ? 'Simulasi reservasi ${created.roomName} (${created.time}) dicatat.'
-          : 'Reservasi ${created.roomName} (${created.time}) berhasil diajukan. Menunggu persetujuan petugas.',
+      'Reservasi ${created.roomName} (${created.time}) berhasil diajukan. Menunggu persetujuan petugas.',
       isSuccess: true,
     );
-    if (!_isOffline) {
-      _loadRooms();
-    }
+    _loadRooms();
   }
 
   @override
@@ -313,9 +292,8 @@ class _ReservationViewState extends State<ReservationView> {
           onPressed: () => showReservationHistorySheet(
             context,
             roomService: _roomService,
-            authSession: _session,
             clock: widget.clock,
-            onChanged: _isOffline ? null : _loadRooms,
+            onChanged: _loadRooms,
           ),
           icon: const Icon(Icons.history, color: AppColors.primary, size: 17),
           label: const Text(

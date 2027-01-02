@@ -1,5 +1,4 @@
 import 'package:library_mobile/data/models/server_image_url.dart';
-import 'package:library_mobile/data/models/sample_model.dart';
 
 class CategoryModel {
   final int id;
@@ -152,55 +151,6 @@ class BookModel {
       coverType: cover?['type'] as String? ?? 'IMAGE',
       coverKey: cover?['key'] as String?,
       coverUrl: serverImageUrl(json['coverUrl']) ?? serverImageUrl(cover?['url']),
-    );
-  }
-
-  factory BookModel.fromSampleModel(SampleModel sample) {
-    final loc = sample.shelfLocation ?? 'Rak Perpustakaan';
-    final parts = loc.split(',');
-    final shelf = parts.first.trim();
-    final detail = parts.length > 1 ? parts.sublist(1).join(',').trim() : null;
-    final total = sample.totalCopies > 0 ? sample.totalCopies : 1;
-    final available = sample.isAvailable ? sample.availableCopies : 0;
-
-    return BookModel(
-      id: sample.id,
-      title: sample.title,
-      author: sample.author,
-      isbn: sample.isbn,
-      categoryId: 0,
-      categoryName: sample.category,
-      genre: sample.category,
-      publishYear: sample.publishedYear,
-      publishedAt: sample.publishedAt,
-      shelf: shelf,
-      locationDetail: detail,
-      synopsis: sample.description,
-      totalCopies: total,
-      activeLoans: (total - available).clamp(0, total),
-      availableCopies: available,
-      status: available > 0 ? 'AVAILABLE' : 'UNAVAILABLE',
-      coverUrl: sample.coverUrl,
-    );
-  }
-
-  // Dipakai halaman lama yang masih menerima SampleModel
-  SampleModel toSampleModel() {
-    return SampleModel(
-      id: id,
-      title: title,
-      author: author,
-      category: categoryName,
-      description: synopsis ?? '',
-      coverUrl: resolvedCover,
-      publishedYear: publishYear,
-      isAvailable: isAvailable,
-      borrowCount: activeLoans,
-      isbn: isbn,
-      totalCopies: totalCopies,
-      availableCopies: availableCopies,
-      shelfLocation: fullLocation,
-      publishedAt: publishedAt,
     );
   }
 }

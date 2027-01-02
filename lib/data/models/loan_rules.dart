@@ -17,17 +17,6 @@ class LoanRules {
     required this.dueSoonDays,
   });
 
-  // Data simulasi untuk sesi offline dan fixture pengujian.
-  static const offline = LoanRules(
-    finePerDay: 1000,
-    maxActiveLoans: 3,
-    durations: [7, 14, 21],
-    defaultDuration: 14,
-    maxRenewals: 1,
-    renewalDays: 7,
-    dueSoonDays: 3,
-  );
-
   // Dipakai juga oleh halaman denda dan pengingat yang memakai getter statis.
   static LoanRules? active;
 

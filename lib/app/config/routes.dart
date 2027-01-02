@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/event_model.dart';
-import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/features/auth/login_view.dart';
 import 'package:library_mobile/features/auth/register_view.dart';
 import 'package:library_mobile/features/pegawai/views/pegawai_account_view.dart';
@@ -114,7 +113,6 @@ class AppRoutes {
         return MaterialPageRoute(
           builder: (_) => DetailView(
             bookModel: args is BookModel ? args : null,
-            book: args is SampleModel ? args : null,
           ),
           settings: settings,
         );

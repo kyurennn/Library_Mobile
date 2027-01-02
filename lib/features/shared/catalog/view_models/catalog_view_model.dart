@@ -4,10 +4,8 @@ import 'package:library_mobile/data/models/loan_rules.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
-import 'package:library_mobile/data/dummy/offline_library.dart';
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/book_reservation.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
@@ -47,28 +45,6 @@ class CatalogViewModel extends ChangeNotifier {
   List<BookModel> _books = const [];
   List<CategoryModel> _categories = const [];
   List<LoanModel> _myLoans = const [];
-
-  OfflineLibrary? _offline;
-  bool get isUsingFallback => _offline != null;
-  static const offlineMessage =
-      'Mode offline. Data contoh hanya berlaku selama sesi ini.';
-
-  void enterOfflineMode() {
-    if (!AuthSession.instance.isOffline) return;
-    reset();
-    final demo = OfflineLibrary();
-    _offline = demo;
-    _rules = LoanRules.active = LoanRules.offline;
-    _books = demo.books;
-    _categories = demo.categories;
-    _myLoans = demo.loans;
-    _selectedCategory = 'Semua';
-    _reservations = const [];
-    _reservationError = 'Sambungkan kembali ke server untuk reservasi buku.';
-    _errorMessage = offlineMessage;
-    _hasLoaded = true;
-    notifyListeners();
-  }
 
   int _generation = 0;
   bool _isLoading = false;
@@ -177,12 +153,6 @@ class CatalogViewModel extends ChangeNotifier {
   }
 
   Future<ActionResult> reserveBook(BookModel book) async {
-    if (isUsingFallback || book.id < 0) {
-      return const ActionResult(
-        success: false,
-        message: 'Reservasi memerlukan koneksi ke server.',
-      );
-    }
     final current = findBookById(book.id);
     if (current?.availableCopies != 0 ||
         isBookBorrowedByMe(book.id) ||
@@ -208,12 +178,6 @@ class CatalogViewModel extends ChangeNotifier {
   }
 
   Future<ActionResult> cancelReservation(int id) async {
-    if (isUsingFallback) {
-      return const ActionResult(
-        success: false,
-        message: 'Pembatalan reservasi memerlukan koneksi ke server.',
-      );
-    }
     return _submit(() async {
       final session = _generation;
       await _repository.cancelBookReservation(id);
@@ -242,14 +206,6 @@ class CatalogViewModel extends ChangeNotifier {
       );
     }
     return _submit(() async {
-      final demo = _offline;
-      if (demo != null) {
-        final local = demo.items.firstWhere((i) => i.id == item.id);
-        local.dueDate = local.extendedDueDate;
-        local.extendCount++;
-        _myLoans = demo.loans;
-        return 'Pinjaman diperpanjang ${item.rules!.renewalDays} hari (simulasi offline).';
-      }
       final session = _generation;
       final updated = await _repository.extendLoan(item.id);
       if (session != _generation) {
@@ -275,12 +231,6 @@ class CatalogViewModel extends ChangeNotifier {
     List<BorrowingItem> selected,
     FinePaymentMethod method,
   ) async {
-    if (isUsingFallback || AuthSession.instance.isOffline) {
-      return const ActionResult(
-        success: false,
-        message: 'Masuk online untuk melunasi denda.',
-      );
-    }
     final unpaid = {
       for (final item in borrowings)
         if (item.fineStatus == FineStatus.unpaid) item.id: item,
@@ -346,8 +296,6 @@ class CatalogViewModel extends ChangeNotifier {
       readingHistory.map((item) => item.bookId).toSet().length;
 
   List<BorrowingItem> get borrowings {
-    final demo = _offline;
-    if (demo != null) return List.unmodifiable(demo.items);
     final booksById = {for (final book in _books) book.id: book};
     return [
       for (final loan in _myLoans)
@@ -462,7 +410,6 @@ class CatalogViewModel extends ChangeNotifier {
     _myLoans = const [];
     _reservations = const [];
     _reservationError = null;
-    _offline = null;
     _rules = LoanRules.active = null;
     _generation++;
     _isLoading = false;
@@ -482,12 +429,7 @@ class CatalogViewModel extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
-    if (_isLoading ||
-        _isSubmitting ||
-        isUsingFallback ||
-        AuthSession.instance.isOffline) {
-      return;
-    }
+    if (_isLoading || _isSubmitting) return;
     final session = _generation;
     _isLoading = true;
     _errorMessage = null;
@@ -522,7 +464,6 @@ class CatalogViewModel extends ChangeNotifier {
   }
 
   Future<BookModel?> refreshBookDetail(int bookId) async {
-    if (isUsingFallback || bookId < 0) return findBookById(bookId);
     final session = _generation;
     try {
       final fresh = await _repository.fetchBookDetail(bookId);
@@ -594,16 +535,6 @@ class CatalogViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final demo = _offline;
-      if (demo != null) {
-        demo.borrow(current, durationDays);
-        _myLoans = demo.loans;
-        return ActionResult(
-          success: true,
-          message:
-              'Berhasil meminjam "${current.title}" selama $durationDays hari (simulasi offline).',
-        );
-      }
       final createdLoan = await _repository.createLoan(
         bookId: book.id,
         durationDays: durationDays,
@@ -673,15 +604,6 @@ class CatalogViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final demo = _offline;
-      if (demo != null) {
-        demo.returnBook(loan.id);
-        _myLoans = demo.loans;
-        return const ActionResult(
-          success: true,
-          message: 'Buku dikembalikan (simulasi offline).',
-        );
-      }
       final updated = await _repository.returnLoan(loan.id);
       if (session != _generation) {
         throw const ApiException('Sesi telah berubah.');

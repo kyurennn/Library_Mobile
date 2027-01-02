@@ -88,15 +88,6 @@ class _EbookReaderViewState extends State<EbookReaderView> {
     final token = ++_loadToken;
     _disposeReader();
 
-    if (_session.isOffline) {
-      setState(() {
-        _loading = false;
-        _error = 'E-book memerlukan koneksi ke server.';
-        _totalPages = 0;
-      });
-      return;
-    }
-
     setState(() {
       _loading = true;
       _error = null;

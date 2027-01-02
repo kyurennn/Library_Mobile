@@ -62,7 +62,6 @@ void main() {
       await vm.refresh();
     });
     expect(vm.hasLoaded, isTrue, reason: vm.errorMessage);
-    expect(vm.isUsingFallback, isFalse);
     expect(vm.activeLoanCount, 1);
     expect(vm.finishedTitleCount, 1);
     expect(vm.outstandingFine, 2000);

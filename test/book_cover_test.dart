@@ -48,8 +48,6 @@ void main() {
     }, []);
     expect(room.category, 'Belajar');
     expect(room.imageUrl, url);
-    expect(room.imageAsset, isNull);
-    expect(EventItem.fromJson({'imageKey': 'news1'}).imageAsset, isNull);
     expect(EventItem.fromJson({'imageUrl': url}).imageUrl, url);
     expect(BookModel.fromJson({'coverUrl': url}).resolvedCover, url);
   });

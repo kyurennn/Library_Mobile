@@ -34,7 +34,7 @@ class _AppState extends State<App> {
     _vm = widget.catalogViewModel ?? CatalogViewModel();
 
     final session = AuthSession.instance;
-    if (!session.isAuthenticated && !session.isOffline) {
+    if (!session.isAuthenticated) {
       _initialRoute = AppRoutes.login;
     } else if (session.isMember) {
       _initialRoute = AppRoutes.main;
@@ -42,9 +42,6 @@ class _AppState extends State<App> {
       _initialRoute = AppRoutes.pegawai;
     }
 
-    if (_ownsVm && session.isOffline && session.isMember) {
-      _vm.enterOfflineMode();
-    }
     session.addListener(_onSessionChanged);
 
     // Status online teman: berjalan selama aplikasi terbuka dan sudah login

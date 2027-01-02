@@ -15,6 +15,7 @@ import 'package:library_mobile/data/services/book_service.dart';
 import 'package:library_mobile/data/services/loan_service.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 
+
 void main() {
   final session = AuthSession.instance;
 
@@ -30,6 +31,18 @@ void main() {
       ),
     );
   }
+
+  // MemberLibrary memakai ApiClient.instance, jadi server tiruannya dipasang di sana
+  setUpAll(() {
+    http.runWithClient(
+      () => ApiClient.instance,
+      () => MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/friends/requests')) return http.Response('[]', 200);
+        return http.Response('[{"id":1,"title":"Buku","name":"Budi"}]', 200);
+      }),
+    );
+  });
 
   setUp(() => login(7));
   tearDown(() => session.clear());
@@ -90,7 +103,6 @@ void main() {
     expect(vm.readingHistory.map((item) => item.id), [7, 6]);
     expect(vm.finishedTitleCount, 1);
     expect(vm.activeLoanCount, 1);
-    expect(vm.isUsingFallback, isFalse);
   });
 
   for (final method in FinePaymentMethod.values) {
@@ -122,18 +134,18 @@ void main() {
     );
   }
 
-  test('Respons yang terlambat tidak mengeluarkan akun baru atau membawa contoh offline', () async {
+  test('Respons yang terlambat tidak mengeluarkan akun baru atau membawa data akun lama', () async {
     final response = Completer<http.Response>();
     final api = ApiClient(client: MockClient((_) => response.future));
     final pending = LoanService(client: api).getMyLoans();
-    session.startOffline();
+    await MemberLibrary.instance.loadSaved();
+    await MemberLibrary.instance.loadFriends();
     expect(MemberLibrary.instance.saved, isNotEmpty);
     expect(MemberLibrary.instance.friends, isNotEmpty);
     login(8);
     response.complete(http.Response('{"message":"Token kedaluwarsa"}', 401));
     await expectLater(pending, throwsA(isA<ApiException>()));
     expect(session.currentUser?.id, 8);
-    expect(session.isOffline, isFalse);
     expect(MemberLibrary.instance.saved, isEmpty);
     expect(MemberLibrary.instance.friends, isEmpty);
     expect(MemberLibrary.instance.info, isNull);

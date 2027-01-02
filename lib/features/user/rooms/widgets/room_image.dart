@@ -17,10 +17,9 @@ class RoomImage extends StatelessWidget {
       ),
     );
     final url = room.imageUrl;
-    final asset = room.imageAsset;
-    if (url == null && asset == null) return placeholder;
-    return Image(
-      image: url == null ? AssetImage(asset!) : NetworkImage(url),
+    if (url == null) return placeholder;
+    return Image.network(
+      url,
       fit: BoxFit.cover,
       errorBuilder: (_, _, _) => placeholder,
     );

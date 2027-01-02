@@ -252,7 +252,6 @@ class _EditProfileViewState extends State<EditProfileView> {
   @override
   Widget build(BuildContext context) {
     final user = AuthSession.instance.currentUser;
-    final editable = user != null && !AuthSession.instance.isOffline;
 
     return Scaffold(
       backgroundColor: _bg,
@@ -266,7 +265,7 @@ class _EditProfileViewState extends State<EditProfileView> {
           style: TextStyle(color: _text, fontWeight: FontWeight.bold),
         ),
       ),
-      body: editable ? _buildForm(user) : _buildLocked(),
+      body: user != null ? _buildForm(user) : _buildLocked(),
     );
   }
 

@@ -126,7 +126,7 @@ class AuthService {
 
   void logout() {
     // Posisi di Live Map dan status online dihapus selagi token masih ada
-    if (_session.isAuthenticated && !_session.isOffline && _session.isMember) {
+    if (_session.isAuthenticated && _session.isMember) {
       unawaited(
         LocationService(client: _client)
             .deleteMyLocation()

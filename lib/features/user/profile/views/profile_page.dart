@@ -173,11 +173,6 @@ class _ProfilePageState extends State<ProfilePage> {
               const MemberCardTile(),
               const SizedBox(height: 24),
 
-              if (vm.isUsingFallback)
-                const Text(
-                  CatalogViewModel.offlineMessage,
-                  style: TextStyle(color: AppColors.warning),
-                ),
               // Peminjaman Section
               const Text(
                 'Peminjaman',

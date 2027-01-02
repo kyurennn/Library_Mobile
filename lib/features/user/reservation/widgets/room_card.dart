@@ -85,11 +85,9 @@ class RoomCard extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    room.preselectedIndex != null
-                        ? 'Pesan Ruangan'
-                        : 'Pilih Sesi',
-                    style: const TextStyle(
+                  const Text(
+                    'Pilih Sesi',
+                    style: TextStyle(
                       color: _primary,
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
@@ -201,16 +199,13 @@ class RoomCard extends StatelessWidget {
       children: [
         for (int i = 0; i < shown.length; i++)
           Expanded(
-            child: _buildSummaryItem(
-              shown[i],
-              skip + i == room.preselectedIndex,
-            ),
+            child: _buildSummaryItem(shown[i]),
           ),
       ],
     );
   }
 
-  Widget _buildSummaryItem(RoomSession session, bool isSelected) {
+  Widget _buildSummaryItem(RoomSession session) {
     if (!session.isAvailable) {
       return Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -242,17 +237,13 @@ class RoomCard extends StatelessWidget {
           child: Text(
             session.timeRange,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: isSelected ? _primary : _textPrimary,
+            style: const TextStyle(
+              color: _textPrimary,
               fontSize: 12,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
-        if (isSelected) ...[
-          const SizedBox(width: 3),
-          const Icon(Icons.check, color: _primary, size: 13),
-        ],
       ],
     );
   }

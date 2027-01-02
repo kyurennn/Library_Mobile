@@ -5,7 +5,6 @@ import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/utils/formatters.dart';
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
-import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/data/models/borrowing_model.dart';
 import 'package:library_mobile/data/models/book_reservation.dart';
 import 'package:library_mobile/data/repositories/book_repository.dart';
@@ -14,9 +13,11 @@ import 'package:library_mobile/features/shared/detail/views/detail_view.dart';
 import 'package:library_mobile/features/user/home/views/home_view.dart';
 import 'package:provider/provider.dart';
 
+import 'fixtures.dart';
+
 class _TestRepository extends BookRepository {
   bool offline = false;
-  final books = SampleModel.sampleList.map(BookModel.fromSampleModel).toList();
+  final books = testBooks();
   List<LoanModel> loans = [];
   final List<BookReservation> reservations = [];
 
@@ -65,6 +66,7 @@ class _TestRepository extends BookRepository {
       categories: const [],
       myLoans: loans,
       reservations: [...reservations],
+      rules: testRules,
     );
   }
 
@@ -133,7 +135,7 @@ void main() {
     repo.loans = [loan];
     await vm.refresh();
     expect(vm.nextDue!.id, 812);
-    expect(vm.nextDue!.toSampleModel().id, loan.bookId);
+    expect(vm.nextDue!.toBookModel().id, loan.bookId);
     await tester.pumpWidget(app(const HomeView()));
     await tester.pumpAndSettle();
     expect(find.text(repo.books.first.title), findsOneWidget);

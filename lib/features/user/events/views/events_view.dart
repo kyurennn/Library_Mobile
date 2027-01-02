@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
-import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
-import 'package:library_mobile/data/dummy/event_dummy.dart';
 import 'package:library_mobile/data/models/event_model.dart';
 import 'package:library_mobile/data/services/event_service.dart';
 
@@ -13,11 +11,9 @@ class EventsView extends StatefulWidget {
   const EventsView({
     super.key,
     this.eventService,
-    this.authSession,
   });
 
   final EventService? eventService;
-  final AuthSession? authSession;
 
   @override
   State<EventsView> createState() => _EventsViewState();
@@ -43,9 +39,6 @@ class _EventsViewState extends State<EventsView> {
   bool _isSearching = false;
   String _searchQuery = '';
 
-  AuthSession get _session => widget.authSession ?? AuthSession.instance;
-  bool get _isOffline => _session.isOffline;
-
   @override
   void initState() {
     super.initState();
@@ -61,15 +54,6 @@ class _EventsViewState extends State<EventsView> {
   }
 
   Future<void> _loadEvents() async {
-    if (_isOffline) {
-      setState(() {
-        _events = EventDummy.events;
-        _loading = false;
-        _error = null;
-      });
-      return;
-    }
-
     setState(() {
       _loading = true;
       _error = null;

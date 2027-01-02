@@ -2,12 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:library_mobile/core/constants/api_endpoints.dart';
 import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
-import 'package:library_mobile/data/dummy/friend_dummy.dart';
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/friend_model.dart';
 import 'package:library_mobile/data/models/library_info_model.dart';
 import 'package:library_mobile/data/models/notification_model.dart';
-import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/data/services/friend_service.dart';
 import 'package:library_mobile/data/services/library_service.dart';
 import 'package:library_mobile/data/services/notification_service.dart';
@@ -26,7 +24,6 @@ class MemberLibrary extends ValueNotifier<int> {
   late final _friendService = FriendService(client: _api);
   late final _notificationService = NotificationService(client: _api);
   String? _token;
-  bool _offline = false;
   int _savedVersion = 0,
       _friendsVersion = 0,
       _notificationsVersion = 0,
@@ -52,27 +49,18 @@ class MemberLibrary extends ValueNotifier<int> {
       _notifications.where((n) => !n.isRead).length;
   bool contains(int id) => _saved.any((b) => b.id == id);
   bool updating(int id) => _updating.contains(id);
-  bool get offline => _offline;
   bool get _online => _session.isMember && _session.isAuthenticated;
 
-  List<FriendModel> get friends => _offline
-      ? FriendDummy.friends
-      : _contacts.where((f) => f.status == FriendStatus.accepted).toList();
-  List<FriendModel> get requests => _offline
-      ? FriendDummy.requests
-      : _contacts.where((f) => f.status == FriendStatus.incoming).toList();
-  List<FriendModel> get directory =>
-      _offline ? FriendDummy.directory : const [];
+  List<FriendModel> get friends =>
+      _contacts.where((f) => f.status == FriendStatus.accepted).toList();
+  List<FriendModel> get requests =>
+      _contacts.where((f) => f.status == FriendStatus.incoming).toList();
 
   void _changed() => value++;
 
   void _sessionChanged() {
-    if (_token == _session.accessToken && _offline == _session.isOffline) {
-      return;
-    }
-    if (_offline) FriendDummy.changes.removeListener(_changed);
+    if (_token == _session.accessToken) return;
     _token = _session.accessToken;
-    _offline = _session.isOffline;
     _savedVersion++;
     _friendsVersion++;
     _notificationsVersion++;
@@ -82,17 +70,10 @@ class MemberLibrary extends ValueNotifier<int> {
     _notifications = [];
     _updating.clear();
     _readNotifications.clear();
-    notificationsLoaded = friendsLoaded = savedLoaded = _offline;
+    notificationsLoaded = friendsLoaded = savedLoaded = false;
     notificationsError = friendsError = savedError = infoError = null;
-    info = _offline ? LibraryInfo.fallback : null;
+    info = null;
     _saved = [];
-    if (_offline) {
-      FriendDummy.changes.addListener(_changed);
-      _saved = [
-        for (final sample in SampleModel.sampleList.take(4))
-          BookModel.fromSampleModel(sample).copyWith(id: -sample.id),
-      ];
-    }
     _changed();
   }
 
@@ -144,14 +125,12 @@ class MemberLibrary extends ValueNotifier<int> {
     if (!_updating.add(id)) return;
     _changed();
     try {
-      if (!_offline) {
-        if (save) {
-          await _api.post(ApiEndpoints.savedBooks, body: {'bookId': id});
-        } else {
-          await _api.delete('${ApiEndpoints.savedBooks}/$id');
-        }
-        if (_token != token) return;
+      if (save) {
+        await _api.post(ApiEndpoints.savedBooks, body: {'bookId': id});
+      } else {
+        await _api.delete('${ApiEndpoints.savedBooks}/$id');
       }
+      if (_token != token) return;
       _savedVersion++;
       _saved.removeWhere((b) => b.id == id);
       if (save) _saved.insert(0, book);
@@ -186,7 +165,6 @@ class MemberLibrary extends ValueNotifier<int> {
   }
 
   Future<List<FriendModel>> search(String query) async {
-    if (_offline) return FriendDummy.searchDirectory(query);
     if (query.trim().length < 2) return [];
     final token = _token;
     final results = await _friendService.search(query);
@@ -195,41 +173,25 @@ class MemberLibrary extends ValueNotifier<int> {
   }
 
   Future<String> add(FriendModel member) async {
-    if (_offline) {
-      FriendDummy.addFromDirectory(member.id);
-      return '${member.name} ditambahkan ke daftar teman.';
-    }
     await _friendService.sendRequest(int.parse(member.id));
     await loadFriends();
     return 'Permintaan dikirim ke ${member.name}.';
   }
 
   Future<String> accept(FriendModel member) async {
-    if (_offline) {
-      FriendDummy.acceptRequest(member.id);
-    } else {
-      await _friendService.acceptRequest(member.id);
-      await loadFriends();
-    }
+    await _friendService.acceptRequest(member.id);
+    await loadFriends();
     return '${member.name} sekarang berteman denganmu.';
   }
 
   Future<String> remove(FriendModel member) async {
     final incoming = member.status == FriendStatus.incoming;
-    if (_offline) {
-      if (incoming) {
-        FriendDummy.rejectRequest(member.id);
-      } else {
-        FriendDummy.removeFriend(member.id);
-      }
+    if (incoming) {
+      await _friendService.declineRequest(member.id);
     } else {
-      if (incoming) {
-        await _friendService.declineRequest(member.id);
-      } else {
-        await _friendService.removeFriend(member.id);
-      }
-      await loadFriends();
+      await _friendService.removeFriend(member.id);
     }
+    await loadFriends();
     return incoming
         ? 'Permintaan dari ${member.name} ditolak.'
         : '${member.name} dihapus dari daftar teman.';

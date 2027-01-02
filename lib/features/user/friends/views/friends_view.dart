@@ -47,7 +47,7 @@ class _FriendsViewState extends State<FriendsView>
       _query = value;
       _results = [];
       _searchError = null;
-      _searching = !_library.offline && value.trim().length >= 2;
+      _searching = value.trim().length >= 2;
     });
     if (!_searching) return;
     _debounce = Timer(const Duration(milliseconds: 300), () async {
@@ -70,7 +70,7 @@ class _FriendsViewState extends State<FriendsView>
     try {
       final result = await action();
       if (!mounted) return;
-      if (!_library.offline) _search(_query);
+      _search(_query);
       _showSnack(result);
     } on ApiException catch (error) {
       if (mounted) _showSnack(error.message);
@@ -154,17 +154,6 @@ class _FriendsViewState extends State<FriendsView>
       builder: (context, _, _) {
         final friends = MemberLibrary.instance.friends;
         final requests = MemberLibrary.instance.requests;
-        final directory = _library.offline
-            ? _library.directory
-                  .where(
-                    (f) =>
-                        f.name.toLowerCase().contains(
-                          _query.toLowerCase().trim(),
-                        ) ||
-                        f.memberCode.contains(_query.trim()),
-                  )
-                  .toList()
-            : _results;
 
         return Scaffold(
           backgroundColor: _bg,
@@ -216,7 +205,7 @@ class _FriendsViewState extends State<FriendsView>
                     children: [
                       _buildFriendList(friends),
                       _buildRequestList(requests),
-                      _buildAddFriendTab(directory),
+                      _buildAddFriendTab(_results),
                     ],
                   ),
           ),

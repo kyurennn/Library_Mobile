@@ -9,7 +9,6 @@ class FriendModel {
   final String memberCode;
   final String zone; // Kosong bila lokasinya tidak dikirim server
   final bool isOnline;
-  final String? avatarAsset;
   final String? avatarUrl;
   final DateTime? requestedAt;
   FriendStatus status;
@@ -20,7 +19,6 @@ class FriendModel {
     required this.memberCode,
     required this.zone,
     this.isOnline = false,
-    this.avatarAsset,
     this.avatarUrl,
     this.requestedAt,
     required this.status,
@@ -60,7 +58,6 @@ class FriendModel {
     return MapFriend(
       name: name,
       location: zone,
-      avatarAsset: avatarAsset,
       avatarUrl: avatarUrl,
     );
   }

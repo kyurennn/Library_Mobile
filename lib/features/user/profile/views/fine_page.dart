@@ -113,12 +113,11 @@ class _FinePageState extends State<FinePage> {
         ),
         centerTitle: true,
         actions: [
-          if (!vm.isUsingFallback)
-            IconButton(
-              tooltip: 'Muat ulang denda',
-              onPressed: vm.isSubmitting || vm.isLoading ? null : vm.refresh,
-              icon: const Icon(Icons.refresh),
-            ),
+          IconButton(
+            tooltip: 'Muat ulang denda',
+            onPressed: vm.isSubmitting || vm.isLoading ? null : vm.refresh,
+            icon: const Icon(Icons.refresh),
+          ),
         ],
         backgroundColor: _cardBg,
         iconTheme: const IconThemeData(color: _textPrimary),
@@ -127,13 +126,8 @@ class _FinePageState extends State<FinePage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (vm.isUsingFallback)
-            const Text(
-              CatalogViewModel.offlineMessage,
-              style: TextStyle(color: _amber),
-            ),
           if (vm.isSubmitting || vm.isLoading) const LinearProgressIndicator(),
-          if (!vm.isUsingFallback && vm.errorMessage != null)
+          if (vm.errorMessage != null)
             Text(vm.errorMessage!, style: const TextStyle(color: _red)),
           _buildSummaryCard(running, unpaid, submitted, paid),
           const SizedBox(height: 20),
@@ -148,11 +142,19 @@ class _FinePageState extends State<FinePage> {
         ],
       ),
       bottomNavigationBar:
-          !vm.isUsingFallback && unpaid.isNotEmpty && _selectedTab == 0
+          unpaid.isNotEmpty && _selectedTab == 0
           ? _buildPayBar(unpaid)
           : null,
     );
   }
+
+  // Tarif denda per hari. Kosong selama aturan dari server belum termuat.
+  String? get _rate {
+    final perDay = BorrowingItem.finePerDay;
+    return perDay == null ? null : AppFormatters.formatCurrency(perDay);
+  }
+
+  String _ratePart(String prefix) => _rate == null ? '' : '$prefix$_rate';
 
   // ---------- Ringkasan ----------
 
@@ -434,8 +436,8 @@ class _FinePageState extends State<FinePage> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Terlambat ${item.lateDays} hari × '
-                            '${AppFormatters.formatCurrency(BorrowingItem.finePerDay)}',
+                            'Terlambat ${item.lateDays} hari'
+                            '${_ratePart(' × ')}',
                             style: const TextStyle(
                               color: _textGrey,
                               fontSize: 12,
@@ -558,8 +560,7 @@ class _FinePageState extends State<FinePage> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Denda keterlambatan '
-              '${AppFormatters.formatCurrency(BorrowingItem.finePerDay)}/hari per buku. '
+              '${_rate == null ? '' : 'Denda keterlambatan $_rate/hari per buku. '}'
               'Denda berjalan terus bertambah sampai buku dikembalikan, '
               'lalu bisa dibayar lewat QRIS, Virtual Account, atau di loket.',
               style: const TextStyle(
@@ -697,10 +698,7 @@ class _FinePageState extends State<FinePage> {
                     : AppFormatters.formatDate(item.returnDate!),
               ),
               _sheetRow('Keterlambatan', '${item.lateDays} hari'),
-              _sheetRow(
-                'Tarif',
-                '${AppFormatters.formatCurrency(BorrowingItem.finePerDay)}/hari',
-              ),
+              if (_rate != null) _sheetRow('Tarif', '$_rate/hari'),
               if (status == FineStatus.paid) ...[
                 _sheetRow(
                   'Dibayar',
@@ -726,8 +724,7 @@ class _FinePageState extends State<FinePage> {
                 bold: true,
               ),
               const SizedBox(height: 16),
-              if (status == FineStatus.unpaid &&
-                  !context.read<CatalogViewModel>().isUsingFallback)
+              if (status == FineStatus.unpaid)
                 _fullButton('Bayar Denda Ini', _blue, () {
                   Navigator.pop(sheetContext);
                   _showPaymentSheet([item]);
@@ -966,7 +963,7 @@ class _FinePageState extends State<FinePage> {
 
   String _footerText(BorrowingItem item) => switch (item.fineStatus) {
     FineStatus.running =>
-      'Belum dikembalikan · bertambah ${AppFormatters.formatCurrency(BorrowingItem.finePerDay)} tiap hari',
+      'Belum dikembalikan · bertambah${_ratePart(' ')} tiap hari',
     FineStatus.unpaid =>
       'Dikembalikan ${AppFormatters.formatDate(item.returnDate!)} · menunggu pembayaran',
     FineStatus.submitted =>

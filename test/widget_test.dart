@@ -9,12 +9,16 @@ import 'package:library_mobile/features/auth/register_view.dart';
 import 'package:library_mobile/features/pegawai/views/pegawai_main_view.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
 
+import 'fixtures.dart';
+
 void main() {
   // LoginView memakai ApiClient.instance, jadi server tiruannya dipasang di sana
   setUpAll(() {
     http.runWithClient(
       () => ApiClient.instance,
-      () => MockClient((_) async => http.Response('{"statusCode":401}', 401)),
+      () => MockClient((request) async => request.url.path.endsWith('/login')
+          ? http.Response('{"statusCode":401}', 401)
+          : http.Response('{"message":"Server sibuk"}', 500)),
     );
   });
 
@@ -32,11 +36,12 @@ void main() {
     expect(find.text('Anggota'), findsOneWidget);
     expect(find.text('Petugas'), findsOneWidget);
     expect(find.text('Admin'), findsOneWidget);
+    expect(find.textContaining('offline'), findsNothing);
   });
 
-  testWidgets('App menampilkan Beranda dan Tersimpan pada mode offline anggota',
+  testWidgets('App menampilkan Beranda dan Tersimpan untuk anggota yang masih login',
       (WidgetTester tester) async {
-    AuthSession.instance.startOffline();
+    signIn();
     await tester.pumpWidget(const App());
     await tester.pumpAndSettle();
 
@@ -89,7 +94,7 @@ void main() {
 
   testWidgets('Tombol Back di halaman petugas tidak membuka Beranda anggota',
       (WidgetTester tester) async {
-    AuthSession.instance.startOffline(role: 'STAFF');
+    signIn(role: 'STAFF');
     await tester.pumpWidget(const App());
     await tester.pumpAndSettle();
 

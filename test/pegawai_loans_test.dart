@@ -3,11 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:library_mobile/core/network/api_exception.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
+import 'package:library_mobile/data/models/loan_rules.dart';
 import 'package:library_mobile/data/models/user_model.dart';
 import 'package:library_mobile/data/repositories/loan_repository.dart';
 import 'package:library_mobile/data/services/loan_service.dart';
 import 'package:library_mobile/features/pegawai/view_models/pegawai_loans_view_model.dart';
 import 'package:library_mobile/features/pegawai/views/pegawai_main_view.dart';
+
+import 'fixtures.dart';
 
 class _FakeLoanService extends LoanService {
   _FakeLoanService({this.loans = const [], this.error});
@@ -103,6 +106,7 @@ void main() {
   final fixedClock = DateTime(2026, 12, 25);
 
   setUp(() {
+    LoanRules.active = testRules;
     AuthSession.instance.setSession(
       accessToken: 'fake-admin-token',
       user: const UserModel(
@@ -117,6 +121,7 @@ void main() {
   });
 
   tearDown(() {
+    LoanRules.active = null;
     AuthSession.instance.clear();
   });
 
@@ -140,20 +145,10 @@ void main() {
     ];
 
     final repo = LoanRepository(loanService: _FakeLoanService(loans: mixed));
-    final result = await repo.getActiveLoans(referenceDate: fixedClock);
+    final result = await repo.getActiveLoans();
 
     expect(result.length, 3);
     expect(result.map((l) => l.id).toList(), [1, 2, 3]);
-  });
-
-  test('LoanRepository menyediakan data contoh saat mode offline', () async {
-    AuthSession.instance.startOffline(role: 'ADMIN');
-    final repo = LoanRepository(loanService: _FakeLoanService());
-
-    final result = await repo.getActiveLoans(referenceDate: fixedClock);
-    expect(repo.isOfflineMode, isTrue);
-    expect(result.length, greaterThanOrEqualTo(3));
-    expect(result.first.isOverdue, isTrue);
   });
 
   test('Status jatuh tempo ikut berganti hari walau aplikasi tidak ditutup',

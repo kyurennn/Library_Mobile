@@ -8,7 +8,6 @@ import 'package:library_mobile/core/utils/string_extensions.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
 import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/repositories/member_library.dart';
-import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/features/shared/catalog/view_models/catalog_view_model.dart';
 import 'package:library_mobile/features/user/ebook/views/ebook_reader_view.dart';
 import 'package:provider/provider.dart';
@@ -16,14 +15,11 @@ import 'package:provider/provider.dart';
 // Halaman detail buku beserta info stok dan aksi peminjaman
 class DetailView extends StatefulWidget {
   final BookModel? bookModel;
-  // Masih diterima supaya kompatibel dengan halaman lama yang mengirim SampleModel
-  final SampleModel? book;
   final Widget Function(BookModel book)? ebookReaderBuilder;
 
   const DetailView({
     super.key,
     this.bookModel,
-    this.book,
     this.ebookReaderBuilder,
   });
 
@@ -49,16 +45,13 @@ class _DetailViewState extends State<DetailView> {
   bool _isSearching = false;
   BookModel? _freshDetail;
 
-  BookModel? get _initialBook => widget.bookModel ??
-      (widget.book == null ? null : BookModel.fromSampleModel(widget.book!));
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final vm = context.read<CatalogViewModel>();
-      final id = _initialBook?.id;
+      final id = widget.bookModel?.id;
       final library = MemberLibrary.instance;
       if (!library.savedLoaded) library.loadSaved();
       if (id != null && id > 0) {
@@ -83,7 +76,7 @@ class _DetailViewState extends State<DetailView> {
       if (parsed != null) return AppFormatters.formatDate(parsed);
       return book.publishedAt!;
     }
-    return book.publishYear.toString();
+    return book.publishYear > 0 ? book.publishYear.toString() : '-';
   }
 
   void _submitSearch(String value) {
@@ -177,10 +170,7 @@ class _DetailViewState extends State<DetailView> {
                     ),
                     child: Column(
                       children: [
-                        if (vm.isUsingFallback) ...[
-                          _sheetInfoRow('Mode offline', 'Simulasi peminjaman'),
-                          const SizedBox(height: 8),
-                        ] else if (AuthSession.instance.currentUser case final user?) ...[
+                        if (AuthSession.instance.currentUser case final user?) ...[
                           _sheetInfoRow('Peminjam', user.name),
                           const SizedBox(height: 8),
                         ],
@@ -359,7 +349,7 @@ class _DetailViewState extends State<DetailView> {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<CatalogViewModel>();
-    final initial = _initialBook ?? (vm.isUsingFallback ? vm.featuredBook : null);
+    final initial = widget.bookModel;
     if (initial == null) {
       return Scaffold(
         backgroundColor: _bg,
@@ -476,7 +466,7 @@ class _DetailViewState extends State<DetailView> {
         ),
       ),
       actions: [
-        if ((_freshDetail ?? _initialBook) case final BookModel book)
+        if ((_freshDetail ?? widget.bookModel) case final BookModel book)
           if (AuthSession.instance.isMember)
             ListenableBuilder(
               listenable: MemberLibrary.instance,
@@ -571,7 +561,8 @@ class _DetailViewState extends State<DetailView> {
                 runSpacing: 8,
                 children: [
                   _buildChip(book.categoryName.orPlaceholder()),
-                  _buildChip(book.publishYear.toString()),
+                  if (book.publishYear > 0)
+                    _buildChip(book.publishYear.toString()),
                 ],
               ),
             ],
@@ -843,19 +834,13 @@ class _DetailViewState extends State<DetailView> {
       helperNote = 'Nomor antrean kamu ${reservation.position}.';
       onPressed = () => Navigator.pushNamed(context, AppRoutes.bookReservations);
     } else if (book.availableCopies == 0) {
-      if (vm.isUsingFallback) {
-        buttonLabel = 'Stok Sedang Habis';
-        buttonIcon = Icons.cloud_off;
-        helperNote = 'Reservasi memerlukan koneksi ke server.';
-      } else {
-        buttonLabel = 'Reservasi';
-        buttonIcon = Icons.bookmark_add_outlined;
-        helperNote = 'Stok Sedang Habis';
-        onPressed = () async {
-          final result = await vm.reserveBook(book);
-          if (mounted) _showSnack(result.message, isError: !result.success);
-        };
-      }
+      buttonLabel = 'Reservasi';
+      buttonIcon = Icons.bookmark_add_outlined;
+      helperNote = 'Stok Sedang Habis';
+      onPressed = () async {
+        final result = await vm.reserveBook(book);
+        if (mounted) _showSnack(result.message, isError: !result.success);
+      };
     } else if (!book.isAvailable) {
       buttonLabel = 'Stok Sedang Habis';
       buttonIcon = Icons.hourglass_disabled_rounded;
@@ -873,7 +858,6 @@ class _DetailViewState extends State<DetailView> {
           'Kamu sedang meminjam ${vm.activeLoanCount}/${vm.maxActiveLoans} buku aktif.';
     } else {
       buttonLabel = 'Ajukan Peminjaman';
-      if (vm.isUsingFallback) helperNote = CatalogViewModel.offlineMessage;
       buttonIcon = Icons.menu_book_rounded;
       onPressed = () => _showBorrowSheet(book, vm);
     }
@@ -915,7 +899,7 @@ class _DetailViewState extends State<DetailView> {
         ],
         if (book.hasEbook) ...[
           const SizedBox(height: 12),
-          _buildReadEbookAction(book, vm),
+          _buildReadEbookAction(book),
         ],
         const SizedBox(height: 12),
         SizedBox(
@@ -942,31 +926,27 @@ class _DetailViewState extends State<DetailView> {
     );
   }
 
-  Widget _buildReadEbookAction(BookModel book, CatalogViewModel vm) {
-    final canReadOnline = !vm.isUsingFallback;
+  Widget _buildReadEbookAction(BookModel book) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: canReadOnline
-                ? () {
-                    final reader =
-                        widget.ebookReaderBuilder?.call(book) ??
-                        EbookReaderView(book: book);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => reader),
-                    );
-                  }
-                : null,
+            onPressed: () {
+              final reader =
+                  widget.ebookReaderBuilder?.call(book) ??
+                  EbookReaderView(book: book);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => reader),
+              );
+            },
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
-              backgroundColor: canReadOnline ? _chipBg : AppColors.subtleAlt,
+              backgroundColor: _chipBg,
               foregroundColor: _cyan,
-              disabledForegroundColor: _textGrey,
-              side: BorderSide(color: canReadOnline ? _cyan : _cardBorder),
+              side: const BorderSide(color: _cyan),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -979,11 +959,9 @@ class _DetailViewState extends State<DetailView> {
           ),
         ),
         const SizedBox(height: 6),
-        Text(
-          canReadOnline
-              ? 'Bisa dibaca langsung tanpa meminjam buku fisik.'
-              : 'E-book memerlukan koneksi ke server.',
-          style: const TextStyle(color: _textGrey, fontSize: 12, height: 1.4),
+        const Text(
+          'Bisa dibaca langsung tanpa meminjam buku fisik.',
+          style: TextStyle(color: _textGrey, fontSize: 12, height: 1.4),
         ),
       ],
     );

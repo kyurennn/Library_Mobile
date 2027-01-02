@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/utils/text_scale.dart';
-import 'package:library_mobile/data/models/friend_model.dart';
 import 'package:library_mobile/data/models/notification_model.dart';
 import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
@@ -108,32 +107,9 @@ class NotificationsView extends StatefulWidget {
     );
   }
 
-  // Semua pengingat dibuat server. Mode offline hanya menampilkan contoh.
+  // Semua pengingat dibuat server
   static List<_NotificationItem> _buildItems(MemberLibrary library) =>
-      library.offline
-      ? _offlineRequests(library.requests).toList()
-      : library.notifications.map(_fromApi).toList();
-
-  static Iterable<_NotificationItem> _offlineRequests(
-    List<FriendModel> requests,
-  ) sync* {
-    for (final request in requests) {
-      final reqDate = request.requestedAt ?? DateTime.now();
-
-      yield _NotificationItem(
-        id: 'friend-${request.id}',
-        type: _NotificationType.friendRequest,
-        group: _groupForDate(reqDate),
-        date: reqDate,
-        category: 'PERMINTAAN TEMAN',
-        title: '${request.name} ingin berteman',
-        subtitle: request.memberCode.isEmpty
-            ? 'Lihat permintaan pertemanan'
-            : '${request.memberCode} • ${request.zone}',
-        isRead: true,
-      );
-    }
-  }
+      library.notifications.map(_fromApi).toList();
 
   @override
   State<NotificationsView> createState() => _NotificationsViewState();
@@ -194,9 +170,7 @@ class _NotificationsViewState extends State<NotificationsView> {
 
         final error = _library.notificationsError;
         final loading =
-            !_library.offline &&
-            !_library.notificationsLoaded &&
-            error == null;
+            !_library.notificationsLoaded && error == null;
 
         return Scaffold(
           backgroundColor: NotificationsView._bg,

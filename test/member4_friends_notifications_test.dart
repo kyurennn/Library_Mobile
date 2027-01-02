@@ -8,11 +8,8 @@ import 'package:http/testing.dart';
 import 'package:library_mobile/app/config/routes.dart';
 import 'package:library_mobile/core/network/api_client.dart';
 import 'package:library_mobile/core/network/auth_session.dart';
-import 'package:library_mobile/data/dummy/friend_dummy.dart';
-import 'package:library_mobile/data/models/book_model.dart';
 import 'package:library_mobile/data/models/friend_model.dart';
 import 'package:library_mobile/data/models/loan_model.dart';
-import 'package:library_mobile/data/models/sample_model.dart';
 import 'package:library_mobile/data/models/user_model.dart';
 import 'package:library_mobile/data/repositories/book_repository.dart';
 import 'package:library_mobile/data/repositories/member_library.dart';
@@ -26,8 +23,10 @@ import 'package:library_mobile/features/user/profile/views/profile_page.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fixtures.dart';
+
 class _StubRepository extends BookRepository {
-  final books = SampleModel.sampleList.map(BookModel.fromSampleModel).toList();
+  final books = testBooks();
   final List<LoanModel> loans;
 
   _StubRepository({this.loans = const []});
@@ -38,6 +37,7 @@ class _StubRepository extends BookRepository {
       books: books,
       categories: const [],
       myLoans: loans,
+      rules: testRules,
     );
   }
 }
@@ -63,7 +63,6 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     server = (_) async => http.Response('[]', 200);
-    FriendDummy.reset();
   });
 
   void signInMember() {
@@ -98,7 +97,34 @@ void main() {
   ) async {
     final vm = CatalogViewModel(repository: _StubRepository());
     await vm.ensureLoaded();
-    AuthSession.instance.startOffline();
+    signInMember();
+    final friends = [
+      {'id': 1, 'name': 'Budi Santoso'},
+    ];
+    final requests = [
+      {'id': 2, 'name': 'Dina Kartika'},
+      {'id': 3, 'name': 'Fajar Nugroho'},
+    ];
+    int? requestedId;
+    server = (request) async {
+      final path = request.url.path;
+      Object body = [];
+      if (path.endsWith('/accept')) {
+        friends.add(requests.removeAt(0));
+      } else if (path.endsWith('/friends/search')) {
+        body = [
+          {'id': 9, 'name': 'Nadia Putri', 'memberCode': '103022400305'},
+        ];
+      } else if (path.endsWith('/friends/requests')) {
+        if (request.method == 'POST') {
+          requestedId = (jsonDecode(request.body) as Map)['memberId'] as int;
+        }
+        body = requests;
+      } else if (path.endsWith('/friends')) {
+        body = friends;
+      }
+      return http.Response(jsonEncode(body), 200);
+    };
 
     await tester.pumpWidget(_wrapApp(vm, const FriendsView()));
     await tester.pumpAndSettle();
@@ -111,19 +137,23 @@ void main() {
 
     await tester.tap(find.text('Terima').first);
     await tester.pumpAndSettle();
-    expect(find.text('Daftar (4)'), findsOneWidget);
+    expect(find.text('Daftar (2)'), findsOneWidget);
+    expect(find.text('Permintaan (1)'), findsOneWidget);
 
     await tester.tap(find.text('Tambah'));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.qr_code_scanner_rounded), findsNothing);
 
     await tester.enterText(find.byType(TextField), '#103022400305');
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(find.text('Nadia Putri'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.person_add_alt_1));
     await tester.pumpAndSettle();
-    expect(find.text('Daftar (5)'), findsOneWidget);
+    expect(requestedId, 9);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
   });
 
   Map<String, dynamic> row(int id, String type, String key, String title) => {
@@ -198,7 +228,7 @@ void main() {
   testWidgets('HP tidak membuat pengingat sendiri dari data pinjaman', (
     tester,
   ) async {
-    final book = BookModel.fromSampleModel(SampleModel.sampleList.first);
+    final book = testBooks().first;
     signInMember();
     final vm = CatalogViewModel(
       repository: _StubRepository(
@@ -254,7 +284,7 @@ void main() {
   testWidgets('HomeView bell opens NotificationsView', (tester) async {
     final vm = CatalogViewModel(repository: _StubRepository());
     await vm.ensureLoaded();
-    AuthSession.instance.startOffline();
+    signInMember();
 
     await tester.pumpWidget(_wrapApp(vm, const HomeView()));
     await tester.pumpAndSettle();
@@ -267,7 +297,7 @@ void main() {
   testWidgets('ProfilePage Teman menu opens FriendsView', (tester) async {
     final vm = CatalogViewModel(repository: _StubRepository());
     await vm.ensureLoaded();
-    AuthSession.instance.startOffline();
+    signInMember();
 
     await tester.pumpWidget(_wrapApp(vm, const ProfilePage()));
     await tester.pumpAndSettle();

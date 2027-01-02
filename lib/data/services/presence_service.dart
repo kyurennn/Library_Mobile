@@ -17,7 +17,7 @@ class PresenceService {
   Future<void> _queue = Future.value();
   int _pending = 0;
 
-  // Hanya anggota yang login; petugas dan mode offline tidak punya status
+  // Hanya anggota yang login; petugas tidak punya status
   bool get _hasPresence => _session.isAuthenticated && _session.isMember;
 
   void start() {

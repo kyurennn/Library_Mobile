@@ -6,8 +6,6 @@ import 'package:library_mobile/app/config/theme.dart';
 import 'package:library_mobile/core/utils/member_card.dart';
 import 'package:library_mobile/core/widgets/bottom_padding.dart';
 import 'package:library_mobile/core/widgets/member_avatar.dart';
-import 'package:library_mobile/data/dummy/friend_dummy.dart';
-import 'package:library_mobile/data/dummy/map_dummy.dart';
 import 'package:library_mobile/data/models/map_model.dart';
 import 'package:library_mobile/data/repositories/member_library.dart';
 import 'package:library_mobile/features/user/main/views/main_view.dart';
@@ -38,7 +36,7 @@ class _MapViewState extends State<MapView> {
   final ScrollController _scrollController = ScrollController();
   final MapController _mapController = MapController();
 
-  int _floorIndex = MapDummy.defaultFloorIndex;
+  int _floorIndex = 0;
   String _query = '';
   LiveMapStyle _mapStyle = LiveMapStyle.standard;
   bool _navigating = false;
@@ -86,9 +84,9 @@ class _MapViewState extends State<MapView> {
   List<LatLng> get _activeRoutePoints {
     if (!_navigating) return const [];
     // Tanpa posisi sendiri, rute dimulai dari titik pusat gedung
-    final start = _location.activePoint ?? _location.library.center;
+    final start = _location.activePoint ?? _location.library?.center;
     final end = _targetZone?.point;
-    if (end == null || start == end) return const [];
+    if (start == null || end == null || start == end) return const [];
     return [start, end];
   }
 
@@ -101,7 +99,9 @@ class _MapViewState extends State<MapView> {
   }
 
   void _focusLibrary() {
-    _moveCamera(_location.library.center, zoom: CampusMap.defaultZoom);
+    final library = _location.library;
+    if (library == null) return;
+    _moveCamera(library.center, zoom: CampusMap.defaultZoom);
   }
 
   void _toggleMapStyle() {
@@ -140,6 +140,12 @@ class _MapViewState extends State<MapView> {
   // Dialog persetujuan privasi wajib muncul sebelum berbagi lokasi aktif
   Future<bool> _enableSharing() async {
     FocusManager.instance.primaryFocus?.unfocus();
+    // Radiusnya harus disebut di persetujuan, jadi tunggu datanya dulu
+    final library = _location.library;
+    if (library == null) {
+      _notify('Data perpustakaan belum termuat. Coba lagi sebentar.');
+      return false;
+    }
     final agreed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -151,7 +157,7 @@ class _MapViewState extends State<MapView> {
         ),
         content: Text(
           'Anggota lain hanya dapat melihat posisimu saat berada di area '
-          '${_location.library.name} (radius ${_location.library.radiusLabel}). '
+          '${library.name} (radius ${library.radiusLabel}). '
           'Jika kamu berada di '
           'luar radius, posisimu otomatis disembunyikan. Posisimu terus '
           'dikirim selama aplikasi terbuka, termasuk saat membuka halaman '
@@ -252,18 +258,18 @@ class _MapViewState extends State<MapView> {
       _focusLibrary();
       _notify(switch (_location.gpsState) {
         GpsTrackingState.outsideRadius =>
-          'Kamu berada di luar radius ${_location.library.radiusLabel}, '
+          'Kamu berada di luar radius ${_location.library?.radiusLabel ?? ''}, '
               'sehingga tidak ditampilkan di peta.',
         GpsTrackingState.unavailable =>
           'GPS tidak tersedia. Nyalakan lokasi di HP dan izinkan aplikasi ini.',
         GpsTrackingState.off =>
-          'Berbagi lokasi masih mati. Menampilkan Oplib Tel-U.',
+          'Berbagi lokasi masih mati.',
         _ => 'Posisimu masih dicari, tunggu sebentar.',
       });
       return;
     }
     _moveCamera(point, zoom: 18.6);
-    _notify('Kamu berada di ${_location.myZone?.name ?? 'Oplib Tel-U'}');
+    _notify('Kamu berada di ${_location.myZone?.name ?? _location.library?.name ?? 'perpustakaan'}');
   }
 
   void _toggleNavigation() {
@@ -329,7 +335,7 @@ class _MapViewState extends State<MapView> {
             const Divider(color: _cardBorder, height: 1),
             Expanded(
               child: ListenableBuilder(
-                listenable: Listenable.merge([_location, FriendDummy.changes]),
+                listenable: _location,
                 builder: (context, _) {
                   final people = _location.visiblePeople(_query);
 
@@ -366,21 +372,24 @@ class _MapViewState extends State<MapView> {
                           const SizedBox(height: 12),
                           _buildFilterRow(),
                           const SizedBox(height: 12),
-                          CampusMap(
-                            library: _location.library,
-                            people: people,
-                            userPoint: _location.activePoint,
-                            userZone: _location.myZone,
-                            userLabel: _location.isAnonymous
-                                ? 'Anda (Anonim)'
-                                : 'Lokasi Anda',
-                            gpsStatusLabel: _location.statusChipLabel,
-                            highlightZone: _searchedZone,
-                            routePoints: _activeRoutePoints,
-                            mapStyle: _mapStyle,
-                            controller: _mapController,
-                            onFocusLibrary: _focusLibrary,
-                          ),
+                          if (_location.library case final library?)
+                            CampusMap(
+                              library: library,
+                              people: people,
+                              userPoint: _location.activePoint,
+                              userZone: _location.myZone,
+                              userLabel: _location.isAnonymous
+                                  ? 'Anda (Anonim)'
+                                  : 'Lokasi Anda',
+                              gpsStatusLabel: _location.statusChipLabel,
+                              highlightZone: _searchedZone,
+                              routePoints: _activeRoutePoints,
+                              mapStyle: _mapStyle,
+                              controller: _mapController,
+                              onFocusLibrary: _focusLibrary,
+                            )
+                          else
+                            _buildMapPlaceholder(),
                           const SizedBox(height: 16),
                           if (_floor != null) _buildZoneCard(_floor!),
                           const SizedBox(height: 22),
@@ -395,6 +404,38 @@ class _MapViewState extends State<MapView> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  // Pengganti peta selama titik gedung dari server belum ada
+  Widget _buildMapPlaceholder() {
+    final failed = _location.errorMessage != null;
+    return Container(
+      height: 360,
+      width: double.infinity,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.subtle,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _cardBorder),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (failed)
+            const Icon(Icons.map_outlined, color: _textGrey, size: 36)
+          else
+            const CircularProgressIndicator(color: _cyan),
+          const SizedBox(height: 12),
+          Text(
+            failed
+                ? 'Peta belum bisa dimuat. Dicoba lagi otomatis.'
+                : 'Memuat peta...',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: _textGrey, fontSize: 12.5),
+          ),
+        ],
       ),
     );
   }
@@ -431,7 +472,7 @@ class _MapViewState extends State<MapView> {
                       !sharing
                           ? 'Mati. Posisimu tidak terlihat.'
                           : _location.isOutsideRadius
-                              ? 'Di luar radius ${_location.library.radiusLabel}. Posisimu disembunyikan dari peta.'
+                              ? 'Di luar radius ${_location.library?.radiusLabel ?? ''}. Posisimu disembunyikan dari peta.'
                               : _location.myZone != null
                                   ? 'Aktif di ${_location.myZone!.name}'
                                   : _location.gpsState ==
@@ -629,7 +670,7 @@ class _MapViewState extends State<MapView> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                _location.library.name,
+                _location.library?.name ?? 'Peta Perpustakaan',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -639,7 +680,7 @@ class _MapViewState extends State<MapView> {
                 ),
               ),
               Text(
-                _location.library.address,
+                _location.library?.address ?? 'Alamat belum termuat',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: _textGrey, fontSize: 11.5),

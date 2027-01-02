@@ -145,11 +145,11 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('Petugas dan mode offline tidak mengirim status', (tester) async {
+  testWidgets('Petugas dan pengguna yang keluar tidak mengirim status', (tester) async {
     await open(tester);
     login(role: 'STAFF');
     await tester.pump(const Duration(minutes: 1));
-    AuthSession.instance.startOffline();
+    AuthSession.instance.clear();
     await tester.pump(const Duration(minutes: 1));
     expect(sent, isEmpty);
     await close(tester);

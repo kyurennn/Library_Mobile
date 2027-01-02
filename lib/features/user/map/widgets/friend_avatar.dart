@@ -65,18 +65,10 @@ class FriendAvatar extends StatelessWidget {
 
   Widget _buildImage() {
     final url = friend.avatarUrl;
-    if (url != null) {
-      return Image.network(
-        url,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _buildFallback(),
-      );
-    }
-    final asset = friend.avatarAsset;
-    if (asset == null) return _buildFallback();
+    if (url == null) return _buildFallback();
 
-    return Image.asset(
-      asset,
+    return Image.network(
+      url,
       fit: BoxFit.cover,
       errorBuilder: (_, _, _) => _buildFallback(),
     );

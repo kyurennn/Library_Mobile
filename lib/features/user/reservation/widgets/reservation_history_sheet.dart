@@ -59,9 +59,7 @@ class _ReservationHistorySheetState extends State<_ReservationHistorySheet> {
   String? _notice;
   bool _noticeIsError = false;
 
-  bool get _isOffline => widget.authSession.isOffline;
-
-  bool get _canCancelRole => !_isOffline && widget.authSession.isMember;
+  bool get _canCancelRole => widget.authSession.isMember;
 
   @override
   void initState() {
@@ -70,16 +68,6 @@ class _ReservationHistorySheetState extends State<_ReservationHistorySheet> {
   }
 
   Future<void> _load({bool keepNotice = false}) async {
-    if (_isOffline) {
-      setState(() {
-        _loading = false;
-        _items = const [];
-        _error = null;
-        if (!keepNotice) _notice = null;
-      });
-      return;
-    }
-
     setState(() {
       _loading = true;
       _error = null;
@@ -330,23 +318,19 @@ class _ReservationHistorySheetState extends State<_ReservationHistorySheet> {
                       size: 40,
                     ),
                     const SizedBox(height: 10),
-                    Text(
-                      _isOffline
-                          ? 'Riwayat butuh koneksi online'
-                          : 'Belum ada reservasi ruangan',
-                      style: const TextStyle(
+                    const Text(
+                      'Belum ada reservasi ruangan',
+                      style: TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      _isOffline
-                          ? 'Masuk dengan akun anggota untuk melihat status pengajuan ruanganmu.'
-                          : 'Pilih ruangan dan sesi waktu untuk mengajukan reservasi pertamamu.',
+                    const Text(
+                      'Pilih ruangan dan sesi waktu untuk mengajukan reservasi pertamamu.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 12.5,
                       ),
